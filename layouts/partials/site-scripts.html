@@ -3246,6 +3246,22 @@
 		window.addEventListener('load', function () {
 			window.tokiwaFitContent();
 		});
+		/* Re-fit when the code webfont lands: the boot-time natural width of a
+		   plain `text` block was measured with the narrower FALLBACK font
+		   (Fira Code hadn't loaded yet), and since such a block never gets a
+		   gutter it never re-tokenizes — its cache would stay stale forever
+		   and zen would spread it a few px too narrow, leaving a thin
+		   scrollbar. Clear the code-spread cache and re-fit so every block
+		   measures with the honest code font (DESIGN.md §12). */
+		if (document.fonts && document.fonts.ready) {
+			document.fonts.ready.then(function () {
+				document.querySelectorAll('.c-rich-text .tm-figure').forEach(function (fig) {
+					delete fig._codeMaxW;
+					delete fig._codeMaxWTokenized;
+				});
+				window.tokiwaFitContent();
+			});
+		}
 		/* h on a leaf restores the page it came from: if we just returned to a
 		   list / card page, put the cursor back where it was */
 		if (window.tokiwaApplyReturnRestore) {

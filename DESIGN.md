@@ -898,7 +898,12 @@ leader, so a third key inside the 1.2 s leader window is a no-op).
   is the honest measure. The cache is re-measured once tm-highlight (defer)
   tokenizes the code after the synchronous boot (detected by the `.tm-line`
   gutter appearing, so the raw gutter-less width is not reused), plus a
-  re-fit on `window.load`. Both tables and code share one pane-fit entry —
+  re-fit on `window.load` — and on `document.fonts.ready`, which clears the
+  code-spread cache: a plain `text` block never gets a gutter, so it never
+  re-tokenizes and its cache would otherwise keep the boot-time width,
+  measured with the narrower FALLBACK font before the code webfont (Fira
+  Code) had loaded — zen would then spread it a few px too narrow and leave
+  a thin scrollbar. Both tables and code share one pane-fit entry —
   `window.tokiwaFitContent` (`fitTables` + `fitCodeBlocks`) — so boot / SPA
   swap / resize / zen toggle keep them in sync.
 - **Triggers** — `zz` (second `z` press, repeats ignored); the same
