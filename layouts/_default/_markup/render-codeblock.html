@@ -9,7 +9,7 @@
         theme data/code-langs.yaml map; data-lang keeps the short fence name
         so the engine can look up its grammar. */ -}}
 {{- $lang := lower .Type -}}
-{{- $display := index site.Data "code-langs" $lang | default .Type -}}
+{{- $display := index hugo.Data "code-langs" $lang | default .Type -}}
 <figure class="tm-figure">
 	<pre class="tm-code" data-lang="{{ .Type }}"><code>{{ .Inner }}</code></pre>
 	<span class="tm-lang" aria-hidden="true">{{ $display }}</span>

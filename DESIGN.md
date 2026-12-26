@@ -402,7 +402,8 @@ on articles never throws.
 - `layouts/_default/baseof.html` — `<style>` blocks for the type system, divider
   rhythm, vim breathing room, and highlight overlays. The vim/highlight CSS must
   stay OUTSIDE the `$oneScreen` conditional — it runs on every page, not just
-  home/posts.
+  home/posts. The browser tab shows the site title, followed on other pages
+  by the page title from `.Title` when available.
 - `layouts/_default/terms.html` (site root) — unified taxonomy overview template;
   tags get the two-column `.waterfall`.
 - `layouts/_default/taxonomy.html` (theme) — unified taxonomy **term** template:
@@ -713,8 +714,8 @@ stroke is the block's teal border (kept from §9) sharpened by a 0-blur ring.
   label stays `copy` (the burst is the feedback), only a rejected write shows
   `failed` briefly. The burst lives in `site-scripts.html` as
   `window.tokiwaCopyBurst` (single source, shared by RSS + code blocks).
-  The label shows the language's **formal name**: `data/code-langs.yaml`
-  maps fence short names (`cpp` → `C++`, `cmake` → `CMake`); unknown names
+  The label uses the language's **formal name**. The render hook reads
+  `data/code-langs.yaml` via `hugo.Data` to map fence names (`cpp` → `C++`, `cmake` → `CMake`); unknown names
   fall back to the fence text, and `data-lang` keeps the short name so the
   engine can still look up the grammar.
 - **Square corners** — the compiled scss's rounded bottom-right is overridden
