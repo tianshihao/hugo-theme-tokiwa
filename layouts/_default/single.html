@@ -4,6 +4,7 @@
 
 {{ define "main" }}
 {{ $section := .Site.GetPage "section" .Section }}
+<h1 class="article-title tracking-tight" data-zen-title>{{ .Title }}</h1>
 <article>
 	<section class="mx-auto content">
 		<div class="c-rich-text" lang="en">

@@ -1,0 +1,31 @@
+{{- /* Let the browser select one source before it starts the download. */ -}}
+{{- $src := .Get "src" -}}
+{{- $hdr := .Get "hdr" -}}
+{{- if not (and $src $hdr) -}}
+  {{- errorf "hdr requires both src and hdr at %s" .Position -}}
+{{- end -}}
+{{- $alt := .Get "alt" | default "" -}}
+{{- $caption := .Get "caption" | default $alt -}}
+{{- $types := dict ".avif" "image/avif" ".jpg" "image/jpeg" ".jpeg" "image/jpeg"
+    ".png" "image/png" ".webp" "image/webp" ".jxl" "image/jxl" -}}
+{{- $type := index $types (lower (path.Ext (urls.Parse $hdr).Path)) -}}
+{{- $width := .Get "width" -}}
+{{- $height := .Get "height" -}}
+{{- with .Page.Resources.Get $src -}}
+  {{- $src = .RelPermalink -}}
+  {{- if and (not $width) (not $height) (ne .MediaType.SubType "svg") -}}
+    {{- with (try .Width).Value }}{{ $width = . }}{{ end -}}
+    {{- with (try .Height).Value }}{{ $height = . }}{{ end -}}
+  {{- end -}}
+{{- end -}}
+{{- with .Page.Resources.Get $hdr }}{{ $hdr = .RelPermalink }}{{ end -}}
+<figure class="c-figure">
+  <picture>
+    <source media="(dynamic-range: high)"{{ with $type }} type="{{ . }}"{{ end }}
+            srcset="{{ $hdr }}">
+    <img src="{{ $src }}" alt="{{ $alt }}" decoding="async" loading="lazy"
+         {{- with $width }} width="{{ . }}"{{ end }}
+         {{- with $height }} height="{{ . }}"{{ end }}>
+  </picture>
+  {{- with $caption }}<figcaption class="img-caption">{{ . }}</figcaption>{{ end }}
+</figure>

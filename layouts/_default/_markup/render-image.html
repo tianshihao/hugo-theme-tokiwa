@@ -1,0 +1,101 @@
+{{- /* Keep the Markdown URL intact. Only the local size lookup needs a filesystem path. */ -}}
+{{- $src := .Destination | htmlUnescape -}}
+{{- $alt := .Text | plainify | htmlUnescape -}}
+{{- $first := eq .Ordinal 0 -}}
+{{- $attrs := dict "decoding" "async" "loading" (cond $first "eager" "lazy") -}}
+{{- with .Title }}{{ $attrs = merge $attrs (dict "title" (htmlUnescape .)) }}{{ end -}}
+{{- with .Attributes }}{{ $attrs = merge $attrs . }}{{ end -}}
+{{- if and $first (eq $attrs.loading "eager") (not (isset $attrs "fetchpriority")) -}}
+	{{- $attrs = merge $attrs (dict "fetchpriority" "high") -}}
+{{- end -}}
+
+{{- $file := "" -}}
+{{- $path := "" -}}
+{{- $hdr := eq (printf "%v" $attrs.hdr) "true" -}}
+{{- $sized := or (isset $attrs "width") (isset $attrs "height") (isset $attrs "srcset") -}}
+{{- if findRE `(?i)^data:image/(avif|gif|jpeg|png|webp);base64,` $src 1 -}}
+	{{- $src = $src | safeURL -}}
+{{- else if not (or $sized $attrs.style) -}}
+	{{- with (try (urls.Parse $src)).Value -}}
+		{{- if and .Path (not .IsAbs) (not .Host) -}}
+			{{- $path = path.Clean .Path -}}
+			{{- $hdr = or $hdr (eq (.Query.Get "hdr") "true") -}}
+			{{- if strings.HasPrefix $path "/" -}}
+				{{- $file = path.Join "static" $path -}}
+			{{- else if not (strings.HasPrefix $path "../") -}}
+				{{- with $.PageInner.File -}}
+					{{- $file = path.Join "content" .Dir $path -}}
+				{{- end -}}
+			{{- end -}}
+		{{- end -}}
+	{{- end -}}
+{{- end -}}
+
+{{- if and $file (fileExists $file) -}}
+	{{- if eq (lower (path.Ext $file)) ".svg" -}}
+		{{- /* A viewBox describes coordinates, not the SVG's intrinsic pixel size. */ -}}
+		{{- $svg := (try (os.ReadFile $file)).Value | default "" -}}
+		{{- with findRE `<svg\b[^>]*>` $svg 1 -}}
+			{{- $w := findRESubmatch `\swidth=["']([1-9][0-9]*)(px)?["']` (index . 0) 1 -}}
+			{{- $h := findRESubmatch `\sheight=["']([1-9][0-9]*)(px)?["']` (index . 0) 1 -}}
+			{{- if and $w $h -}}
+				{{- $attrs = merge $attrs (dict "width" (index $w 0 1) "height" (index $h 0 1)) -}}
+			{{- end -}}
+		{{- end -}}
+	{{- else -}}
+		{{- with (try (images.Config $file)).Value -}}
+			{{- $attrs = merge $attrs (dict "width" .Width "height" .Height) -}}
+		{{- end -}}
+	{{- end -}}
+{{- end -}}
+
+{{- /* Only downsample PNGs. Keep the original URL and intrinsic size on the image. */ -}}
+{{- $png := eq (lower (path.Ext $file)) ".png" -}}
+{{- if and $png (not $hdr) (gt ($attrs.width | default 0) 768) (not (isset $attrs "sizes")) -}}
+	{{- /* IHDR byte 24 is the bit depth. Preserve profiles, gain maps and animation.
+	       A marker anywhere in the file is enough to prefer the original over a resize. */ -}}
+	{{- $data := (try (os.ReadFile $file)).Value | default "" -}}
+	{{- $keep := or (lt (len $data) 33) (gt (index $data 24) 8) -}}
+	{{- $markers := slice "cICP" "mDCV" "cLLI" "iCCP" "cHRM" "acTL" "fcTL" "fdAT"
+		"gMAP" "gDAT" "gmAP" "gdAT" "hdrgm:" "GainMap" "gainmap" "21496" -}}
+	{{- range $markers -}}
+		{{- if strings.Contains $data . -}}
+			{{- $keep = true -}}
+			{{- break -}}
+		{{- end -}}
+	{{- end -}}
+	{{- $image := false -}}
+	{{- if not $keep -}}
+		{{- if strings.HasPrefix $path "/" -}}
+			{{- $image = resources.FromString (path.Join "tokiwa" $file) $data -}}
+		{{- else -}}
+			{{- $image = .PageInner.Resources.Get $path -}}
+		{{- end -}}
+	{{- end -}}
+	{{- with $image -}}
+		{{- $variants := slice -}}
+		{{- range slice 768 1536 2304 -}}
+			{{- if ge . $attrs.width -}}
+				{{- $uri := (urls.Parse $src).String -}}
+				{{- $variants = $variants | append (printf "%s %dw" $uri $attrs.width) -}}
+				{{- break -}}
+			{{- end -}}
+			{{- with (try ($image.Resize (printf "%dx" .))).Value -}}
+				{{- $variants = $variants | append (printf "%s %dw" .RelPermalink .Width) -}}
+			{{- end -}}
+		{{- end -}}
+		{{- if gt (len $variants) 1 -}}
+			{{- /* The 3:7 shell caps at 98rem with 4rem padding on each side. */ -}}
+			{{- $sizes := print "(min-width: 98rem) 63rem, "
+				"(min-width: 768px) calc(70vw - 5.6rem), 100vw" -}}
+			{{- $attrs = merge $attrs (dict "srcset" (delimit $variants ", ") "sizes" $sizes) -}}
+		{{- end -}}
+	{{- end -}}
+{{- end -}}
+
+<img src="{{ $src }}" alt="{{ $alt }}"
+	{{- range $key, $value := $attrs -}}
+		{{- if in (slice "src" "alt" "hdr") (lower $key) }}{{ continue }}{{ end -}}
+		{{ printf " %s" $key | safeHTMLAttr }}="{{ $value }}"
+	{{- end -}}
+>{{- "" -}}

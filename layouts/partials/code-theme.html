@@ -78,7 +78,12 @@
 		overflow-x: auto;
 		scrollbar-width: none; /* Firefox: hide the native bar */
 	}
-	.c-rich-text pre.tm-code code { display: block; }
+	/* Keep the token rows at their natural width as the surrounding
+	   viewport expands. Only the pre needs to update its scroll range. */
+	.c-rich-text pre.tm-code code {
+		display: block;
+		width: max-content;
+	}
 	/* All code colours are slightly DEEPENED — the syntax palette reads pale
 	   on the light --code-bg (see DESIGN.md §10). One tunable knob: raise
 	   brightness / lower saturate for deeper, lower brightness for flatter.
@@ -107,7 +112,7 @@
 		height: 12px; /* taller hit area — easy to grab (the visible bar is 8px) */
 		pointer-events: none; /* a hidden bar must never block the code below */
 		opacity: 0;
-		transition: opacity .25s ease;
+		transition: opacity .25s var(--motion-badge, ease);
 		touch-action: none; /* horizontal drags on the bar scroll the code, not the page */
 		cursor: pointer;
 	}
@@ -122,23 +127,7 @@
 		background: var(--eucalyptus-300);
 	}
 	.tm-scrollbar-thumb:hover { background: var(--teal-hover); }
-	/* Zen (zz): a code block whose content is wider than the pane spreads like
-	   a table (DESIGN.md §12) — the JS sizes .tm-figure to
-	   min(natural width, --tbl-spread-max) and every code figure is centred
-	   with the same left:50% + translateX(-50%) the tables use (a figure that
-	   fills the pane resolves the pair to a no-op, so non-spread blocks are
-	   unchanged). Width animates on the same html.zen-anim gate as the table
-	   width, so the slide and the widening start together. */
-	html.zen .c-rich-text .tm-figure {
-		margin-left: 0;
-		margin-right: 0;
-		position: relative;
-		left: 50%;
-		transform: translateX(-50%);
-	}
-	html.zen-anim .c-rich-text .tm-figure {
-		transition: width .65s cubic-bezier(.4, 0, .2, 1);
-	}
+	/* The base template centres and animates code and tables together. */
 	.c-rich-text :not(pre) > code { font-size: 12px; vertical-align: middle; }
 	/* headings keep a larger, heading-proportional inline code */
 	.c-rich-text h1 > code, .c-rich-text h2 > code,
@@ -162,11 +151,10 @@
 	.tm-line-code { flex: 1 1 auto; min-width: 0; }
 
 	/* language badge (top-left) + copy button (top-right): two EQUAL-width,
-	   square, borderless frosted chips in the theme's teal. Each corner of the
+	   square, borderless chips in the theme's teal. Each corner of the
 	   article keeps one; the shared width (--code-badge-w, set by tm-highlight
 	   to the widest label) centres the language name and keeps 'copied' from
-	   overflowing. Translucent teal + backdrop blur (no outline) — the frame
-	   is the tint itself, not a stroke. */
+	   overflowing. A flat translucent tint keeps scrolling free of backdrop sampling. */
 	.tm-figure { position: relative; }
 	.tm-lang,
 	.tm-copy {
@@ -181,8 +169,6 @@
 		border-radius: 0;                 /* square corners — no rounded chips */
 		color: var(--teal-dark);          /* deep teal text (design token) */
 		background: rgba(73, 190, 183, 0.16); /* --teal-hover at 16%, translucent */
-		-webkit-backdrop-filter: blur(8px);
-		backdrop-filter: blur(8px);
 		border: none;                     /* no outline — the tint is the edge */
 	}
 	.tm-lang { left: 0.6rem; }
@@ -200,7 +186,11 @@
 	.tm-br5 { color: var(--br5); }
 </style>
 
+{{/* The render hook and inline Markdown both produce code elements.
+     Plain-text fences still need the highlighter's copy handler. */}}
+{{ if findRE `(?i)<code\b` (partial "resource-content.html" .) 1 }}
 <script>
 	window.TM_LIB = '{{ "lib" | relURL }}';
 </script>
 <script src='{{ "js/tm-highlight.min.js" | relURL }}' defer></script>
+{{ end }}

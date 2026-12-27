@@ -1,0 +1,25 @@
+{{- $summary := "" -}}
+{{- $label := "" -}}
+{{- $open := false -}}
+{{- if .IsNamedParams -}}
+  {{- $summary = .Get "summary" -}}
+  {{- $label = .Get "label" -}}
+  {{- $open = eq (printf "%v" (.Get "open")) "true" -}}
+{{- else -}}
+  {{- $summary = .Get 0 -}}
+{{- end -}}
+{{- /* Render the whole tree once. Parsing an inner code block a second time
+       would turn text after its first blank line into Markdown. */ -}}
+{{- $body := .Inner -}}
+{{- if not (and .Parent (eq .Parent.Name .Name)) -}}
+  {{- $body = .Page.RenderString (dict "display" "block") $body -}}
+{{- end -}}
+<details{{ if $open }} open{{ end }}>
+  <summary>
+    {{- with $label }}<span class="details-label">{{ . }}</span> {{ end -}}
+    {{- $summary | default "展开详情" -}}
+  </summary>
+
+{{ $body }}
+
+</details>

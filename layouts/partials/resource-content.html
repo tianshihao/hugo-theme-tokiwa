@@ -1,0 +1,8 @@
+{{- /* Inspect only the body rendered by this page's template. Home, posts,
+       individual terms and 404 never display their own Markdown body. */ -}}
+{{- $body := "" -}}
+{{- $section := and (eq .Kind "section") (ne .Section "posts") -}}
+{{- if or .IsPage $section (eq .Kind "taxonomy") -}}
+    {{- $body = string .Content -}}
+{{- end -}}
+{{- return $body -}}

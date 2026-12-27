@@ -1,117 +1,110 @@
-var fuse; // holds our search engine
-var fuseIndex;
-var searchVisible = false;
-var firstRun = true; // allow us to delay loading json data unless search activated
-var list = document.getElementById('searchResults'); // targets the <ul>
-var maininput = document.getElementById('searchInput'); // input box for search
-var first = list ? list.firstChild : null; // first child of search list
-var last = list ? list.lastChild : null; // last child of search list
-var resultsAvailable = false; // Did we get any search results?
-
-
-// ==========================================
-// execute search as each character is typed
-// (the article header has no search box — guard every access)
-//
-if (maininput) {
-  maininput.onfocus = function (e) {
-    if (firstRun) {
-      loadSearch()
-      firstRun = false
-    }
-  }
-  maininput.onkeyup = function (e) {
-    if (firstRun) {
-      loadSearch()
-      firstRun = false
-    }
-    executeSearch(this.value);
-  }
-}
-
-
-// ==========================================
-// fetch some json without jquery
-//
-function fetchJSONFile(path, callback) {
-  var httpRequest = new XMLHttpRequest();
-  httpRequest.onreadystatechange = function () {
-    if (httpRequest.readyState === 4) {
-      if (httpRequest.status === 200) {
-        var data = JSON.parse(httpRequest.responseText);
-        if (callback) callback(data);
-      }
-    }
-  };
-  httpRequest.open('GET', path);
-  httpRequest.send();
-}
-
-
-// ==========================================
-// load our search index, only executed once
-// on first call of search box (CMD-/)
-//
-function loadSearch() {
-  console.log('loadSearch()')
-  fetchJSONFile('/index.json', function (data) {
-
-    var options = { // fuse.js options; check fuse.js website for details
+/*
+ * NAME
+ *   fastsearch.js
+ * DESCRIPTION
+ *   Search the Hugo index with Fuse.js on first use.
+ * USAGE
+ *   Load after fuse.min.js and the navigation markup. Focus search with / or a click.
+ */
+(function () {
+  // ---------------------------------------------------------------------------
+  const config = {
+    indexPath: '/index.json',
+    candidateCount: 6, // Preserve the original result window, indices 0 through 5.
+    options: {
       shouldSort: true,
       location: 0,
       distance: 100,
       threshold: 0.4,
       minMatchCharLength: 2,
-      keys: [
-        'permalink',
-        'title',
-        'tags',
-        'contents'
-      ]
-    };
-    // Create the Fuse index
-    fuseIndex = Fuse.createIndex(options.keys, data)
-    fuse = new Fuse(data, options, fuseIndex); // build the index from the json file
-  });
-}
-
-
-// ==========================================
-// using the index we loaded on CMD-/, run 
-// a search query (for "term") every time a letter is typed
-// in the search box
-//
-function executeSearch(term) {
-  let results = fuse.search(term); // the actual query being run using fuse.js
-  let searchitems = ''; // our results bucket
-
-  if (results.length === 0) { // no results based on what was typed into the input box
-    resultsAvailable = false;
-    searchitems = '';
-  } else { // build our html
-    // console.log(results)
-    permalinks = [];
-    numLimit = 5;
-    for (let item in results) { // only show first 5 results
-      if (item > numLimit) {
-        break;
-      }
-      if (permalinks.includes(results[item].item.permalink)) {
-        continue;
-      }
-      //   console.log('item: %d, title: %s', item, results[item].item.title)
-      searchitems = searchitems + '<li><a href="' + results[item].item.permalink + '" tabindex="0">' + '<span class="title">' + results[item].item.title + '</span></a></li>';
-      permalinks.push(results[item].item.permalink);
+      keys: ['permalink', 'title', 'tags', 'contents']
     }
-    resultsAvailable = true;
+  };
+  // ---------------------------------------------------------------------------
+
+  function renderResults(list, results) {
+    const links = document.createDocumentFragment();
+    const seen = new Set();
+    for (const { item } of results) {
+      if (seen.has(item.permalink)) { continue; }
+      seen.add(item.permalink);
+
+      const row = document.createElement('li');
+      const link = document.createElement('a');
+      const title = document.createElement('span');
+      link.href = item.permalink;
+      link.tabIndex = 0;
+      title.className = 'title';
+      title.textContent = item.title;
+      link.appendChild(title);
+      row.appendChild(link);
+      links.appendChild(row);
+    }
+    list.replaceChildren(links);
   }
 
-  var resultsEl = document.getElementById("searchResults");
-  if (resultsEl) {
-    resultsEl.innerHTML = searchitems;
+  function main(overrides = {}) {
+    const { indexPath, candidateCount, options } = { ...config, ...overrides };
+    const input = document.getElementById('searchInput');
+    const list = document.getElementById('searchResults');
+    if (!input || !list) { return; }
+
+    let fuse;
+    let loading = false;
+    let composing = false;
+    let lastQuery = '';
+
+    async function loadIndex() {
+      if (fuse || loading) { return; }
+      loading = true;
+      try {
+        const response = await fetch(indexPath);
+        if (!response.ok) { throw new Error('HTTP ' + response.status); }
+        const data = await response.json();
+        const index = Fuse.createIndex(options.keys, data);
+        fuse = new Fuse(data, options, index);
+      } catch (error) {
+        console.warn('Could not load the search index', error);
+        return;
+      } finally {
+        loading = false;
+      }
+      // The query may have changed or been dismissed during the request.
+      updateSearch();
+    }
+
+    function updateSearch() {
+      if (composing) { return; }
+      const query = input.value;
+      if (query === lastQuery) { return; }
+      if (!fuse) {
+        loadIndex();
+        return;
+      }
+      lastQuery = query;
+      const results = query ? fuse.search(query).slice(0, candidateCount) : [];
+      renderResults(list, results);
+    }
+
+    input.addEventListener('focus', loadIndex);
+    input.addEventListener('compositionstart', () => { composing = true; });
+    input.addEventListener('compositionend', () => {
+      composing = false;
+      updateSearch();
+    });
+    input.addEventListener('input', event => {
+      if (!event.isComposing) { updateSearch(); }
+    });
+    input.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') { return; }
+      if (composing || event.isComposing || event.keyCode === 229) { return; }
+      event.preventDefault();
+      input.value = '';
+      lastQuery = '';
+      list.replaceChildren();
+      input.blur();
+    });
   }
-  if (results.length > 0 && list) {
-    first = list.firstChild.firstElementChild; // first result container — used for checking against keyboard up/down location
-    last = list.lastChild.firstElementChild; // last result container — used for checking against keyboard up/down location
-  }
-}
+
+  main();
+})();

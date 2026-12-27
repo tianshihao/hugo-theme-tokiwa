@@ -1,5 +1,5 @@
 <hr data-home-pager-hr />
-<ul data-home-pager class="font-serif">
+<ul data-home-pager class="font-serif" aria-label="Pagination">
 	<li class="page-item">
 		<a href="#" class="page-link" data-home-first aria-label="First"><span aria-hidden="true">
 			<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -20,7 +20,8 @@
 		</span></a>
 	</li>
 	<li data-home-pages-wrap>
-		<div data-home-pages></div>
+		<ul data-home-pages></ul>
+		<span data-home-page-status role="status" aria-atomic="true"></span>
 	</li>
 	<li class="page-item">
 		<a href="#" class="page-link" data-home-next aria-label="Next"><span aria-hidden="true">

@@ -1,0 +1,152 @@
+/* Use a single rule between neighbouring disclosures. Keep the left edge
+   for the question, with a separate column for the state indicator. */
+.c-rich-text details {
+	border-block: 1px solid var(--teal-pale);
+}
+
+.c-rich-text details + details {
+	margin-block-start: 0;
+	border-block-start: 0;
+}
+
+.c-rich-text details > summary {
+	position: relative;
+	display: block;
+	list-style: none;
+	padding: .9375rem 2.625rem .9375rem .125rem;
+	font-weight: 500;
+	line-height: 1.625;
+	color: var(--teal-dark);
+	text-align: left;
+	overflow-wrap: anywhere;
+	cursor: pointer;
+}
+
+.c-rich-text details > summary::-webkit-details-marker {
+	display: none;
+}
+
+.c-rich-text details > summary.details-labeled {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
+	gap: .75rem;
+}
+
+.details-label {
+	display: inline-block;
+	margin-top: .125rem;
+	padding: 0 .5rem;
+	border-radius: .25rem;
+	font-size: .8125rem;
+	font-weight: 500;
+	line-height: 1.375rem;
+	letter-spacing: .045em;
+	background: var(--highlight);
+	color: var(--color-heading);
+}
+
+.c-rich-text details[open] > summary .details-label {
+	color: var(--color-surface);
+	background: var(--teal-dark);
+}
+
+/* Align the hit indicator with the first line of a wrapped question. */
+.c-rich-text details > summary::before,
+.c-rich-text details > summary::after {
+	content: "";
+	position: absolute;
+	right: 1rem;
+	top: calc(.9375rem + .8125em);
+	pointer-events: none;
+}
+
+.c-rich-text details > summary::before {
+	width: 1.75rem;
+	height: 1.75rem;
+	border-radius: 50%;
+	transform: translate(50%, -50%) scale(.85);
+}
+
+.c-rich-text details > summary::after {
+	width: .5rem;
+	height: .5rem;
+	border: solid var(--eucalyptus-600);
+	border-width: 0 2px 2px 0;
+	transform: translate(50%, -50%) rotate(45deg) translate(-1px, -1px);
+}
+
+.c-rich-text details[open] > summary::after {
+	transform: translate(50%, -50%) rotate(225deg) translate(-1px, -1px);
+}
+
+.c-rich-text details[open] > summary,
+.c-rich-text details > summary:is(:hover, :focus-visible) {
+	color: var(--color-heading);
+}
+
+.c-rich-text details > summary:is(:hover, :focus-visible)::before {
+	background-color: var(--highlight);
+	transform: translate(50%, -50%) scale(1);
+}
+
+.c-rich-text details > summary:focus-visible {
+	outline: 2px solid var(--eucalyptus-600);
+	outline-offset: -2px;
+	border-radius: .25rem;
+}
+
+.c-rich-text details > summary > h4.inline {
+	font: inherit;
+	color: inherit;
+}
+
+.c-rich-text .details-body {
+	display: flow-root;
+	margin: .125rem 0 1.25rem .1875rem;
+	padding: 0 0 0 1rem;
+	border-inline-start: 2px solid var(--eucalyptus-300);
+}
+
+.c-rich-text .details-body > p {
+	display: block;
+}
+
+.c-rich-text .details-body > * + * {
+	margin-block-start: 1rem;
+}
+
+.c-rich-text .details-body > :first-child { margin-block-start: 0; }
+.c-rich-text .details-body > :last-child { margin-block-end: 0; }
+.c-rich-text .details-body > details:first-child { border-block-start: 0; }
+.c-rich-text .details-body > details:last-child { border-block-end: 0; }
+.c-rich-text .details-body > details:last-child > .details-body { margin-bottom: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+	.c-rich-text details > summary,
+	.c-rich-text details > summary .details-label {
+		transition: background-color .16s var(--motion-label, ease),
+			color .16s var(--motion-label, ease);
+	}
+
+	.c-rich-text details > summary::before,
+	.c-rich-text details > summary::after {
+		transition: transform .22s var(--motion-sign, cubic-bezier(.2, .75, .25, 1)),
+			background-color .16s var(--motion-label, ease);
+	}
+
+	/* Clip only the vertical reveal. Tables and code can still spread horizontally. */
+	@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+		.c-rich-text details::details-content {
+			interpolate-size: allow-keywords;
+			overflow: visible clip;
+			block-size: 0;
+			transition: block-size .23s var(--motion-fold, cubic-bezier(.2, .75, .25, 1)),
+				content-visibility .23s allow-discrete;
+		}
+
+		.c-rich-text details[open]::details-content {
+			block-size: auto;
+		}
+	}
+}

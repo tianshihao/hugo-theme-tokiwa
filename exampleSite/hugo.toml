@@ -71,3 +71,19 @@ zhihu = "http://example.com/"
 
 [outputs]
 home = ["HTML", "RSS", "JSON"]
+
+# 示例站独立挂载内容、模板和静态资源，避免发布目录维护说明。
+[[module.mounts]]
+source = "content"
+target = "content"
+files = ["! **/AGENTS.md"]
+
+[[module.mounts]]
+source = "layouts"
+target = "layouts"
+files = ["! **/AGENTS.md"]
+
+[[module.mounts]]
+source = "static"
+target = "static"
+files = ["! **/AGENTS.md"]

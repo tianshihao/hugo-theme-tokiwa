@@ -1,0 +1,20 @@
+{{- /* Build once per language. Keep the cascade on both sides of custom CSS. */ -}}
+{{- $tokens := resources.FromString "tokiwa/tokens.css" (os.ReadFile "static/css/tokens.css") -}}
+{{- $base := slice $tokens -}}
+{{- with hugo.Data.webpack_assets.app.css -}}
+  {{- $app := resources.FromString "tokiwa/app.css" (os.ReadFile (printf "static/dist/%s" .)) -}}
+  {{- $base = $base | append $app -}}
+{{- end -}}
+{{- $base = $base | append (resources.Get "layout.css") -}}
+{{- $layout := $base | resources.Concat "tokiwa/layout.css" | minify | fingerprint -}}
+{{- $parts := slice (resources.Get "reading.css") (resources.Get "details.css") -}}
+{{- $reading := $parts | resources.Concat "tokiwa/reading.css" | minify | fingerprint -}}
+{{- $js := slice (resources.Get "frame-clock.js") (resources.Get "navigation-motion.js") -}}
+{{- $js = $js | append (resources.Get "article-title.js") -}}
+{{- if ne .Site.Language.Locale "en" -}}
+  {{- $pangu := resources.FromString "tokiwa/pangu.js" (os.ReadFile "static/lib/pangu.min.js") -}}
+  {{- $js = $js | append $pangu -}}
+{{- end -}}
+{{- $js = $js | append (resources.Get "site-scripts.js") -}}
+{{- $script := $js | resources.Concat "tokiwa/site.js" | minify | fingerprint -}}
+{{- return (dict "layout" $layout "reading" $reading "script" $script) -}}

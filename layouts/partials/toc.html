@@ -44,18 +44,6 @@
         color: var(--teal-hover);
     }
 
-    /* Every time the TOC toggles (☘ click or za) the shamrock spins a few
-       quick turns over the same 0.35s as the divider-line sweep, so the whole
-       open/close feels like one gesture. JS re-adds this class per toggle and
-       removes it on animationend, so rapid toggles restart it cleanly. */
-    @keyframes toc-clover-spin {
-        from { transform: rotate(0deg); }
-        to { transform: rotate(1080deg); } /* three full turns */
-    }
-    .toc-clover-spin {
-        animation: toc-clover-spin 0.35s cubic-bezier(0, .5, 0, 1);
-    }
-
     /* Vertical rhythm: one uniform gap between the article-title, the
        tags/date row, the two divider lines and the ← Back link. The row and
        the back link get a normal line-height (the header inherits
@@ -122,9 +110,9 @@
         background-repeat: no-repeat;
         background-position: center;
         background-size: 0 1px;
-        transition: height 0.35s cubic-bezier(0, .5, 0, 1),
-                    margin 0.35s cubic-bezier(0, .5, 0, 1),
-                    background-size 0.35s cubic-bezier(0, .5, 0, 1);
+        transition: height .22s var(--motion-toc, ease-out),
+            margin .22s var(--motion-toc, ease-out),
+            background-size .22s var(--motion-toc, ease-out);
     }
     .toc-body.toc-open .toc-line {
         height: 5px;
@@ -155,12 +143,9 @@
         overscroll-behavior: contain;
         scrollbar-width: none;   /* Firefox */
         -ms-overflow-style: none; /* legacy Edge/IE */
-        /* scrollspy chase: when the active link changes, the window glides to
-           keep it centred instead of jumping */
-        scroll-behavior: smooth;
         /* when the TOC opens, the window grows from 0 to its cap in sync with
            the divider-line sweep, instead of popping in afterwards */
-        transition: max-height 0.35s cubic-bezier(0, .5, 0, 1);
+        transition: max-height .22s var(--motion-toc, ease-out);
     }
     .toc-content::-webkit-scrollbar {
         display: none;           /* Chromium / Safari */
@@ -172,6 +157,12 @@
         color: var(--eucalyptus-600);
         background-color: var(--highlight);
         border-radius: 3px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .toc-body .toc-line, .toc-body .toc-content {
+            transition: none;
+            scroll-behavior: auto;
+        }
     }
 </style>
 {{ end }}

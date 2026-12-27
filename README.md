@@ -1,123 +1,124 @@
-# Theme Tokiwa
+# Tokiwa
 
-Theme Tokiwa is a minimalistic blog theme. Tokiwa-iro is the main color tone and the name of this theme. 
+Tokiwa 是「笔记本子」使用的 Hugo 主题，适合查阅中文技术笔记和连续阅读长文。
+切换栏目时，左边的站名和导航保持原位，右边显示文章列表或词条。
+打开文章后，左栏换成标题和目录。按 `zz` 可以收起左栏，让正文居中。
+桌面布局最宽 98 rem，扣除左右各 4 rem 的内边距后，左栏和正文按 3∶7 分配宽度。
+栏距包含在左栏内。根字号为 16 px 时，左栏最宽 432 px，正文最宽 1008 px。
 
-Built on the top of [Jim Frenette's](https://jimfrenette.com/2019/02/hugo-static-site-generator-blank-starter-theme/) [Hugo Starter Theme](https://github.com/jimfrenette/hugo-starter) and [Tailwind CSS](https://tailwindcss.com/). Inspired by [Tailwind Toolbox - Minimalist-Blog](https://github.com/tailwindtoolbox/Minimalist-Blog).
+## 1. 本地预览
 
-This theme is especially optimized for Chinese characters, while works well with other languages.
+笔记站通过 Git 子模块使用 `tianshihao/hugo-theme-tokiwa` 。本地验证使用
+Hugo Extended 0.165.0，与发布流程配置一致。首次克隆笔记站后，在站点根目录执行以下命令。
 
-## Screenshot
-
-![1](https://raw.githubusercontent.com/heyeshuang/hugo-theme-tokiwa/master/images/screenshot.png)
-![2](https://raw.githubusercontent.com/heyeshuang/hugo-theme-tokiwa/master/images/screenshot02.png)
-
-A live demo is at <https://heysh.xyz/hugo-theme-tokiwa/>.
-
-## Install
-
-### Git submodule
-
-Inside the folder of your Hugo site run:
-```bash
-$ git submodule add https://github.com/heyeshuang/hugo-theme-tokiwa.git themes/hugo-theme-tokiwa
+```sh
+git submodule update --init --recursive
+hugo server -D --bind 127.0.0.1 --port 1313
 ```
 
-### Hugo module
+浏览器打开 `127.0.0.1:1313` 。`-D` 包含草稿，去掉它即可查看公开内容。
+只改文章、模板或主题颜色时，Hugo 直接使用仓库内的资源，无需运行 npm。
 
-Inside the folder of your Hugo site run:
-```bash
-$ hugo mod init https://github.com/<YOUR_NAME>/<THEME_NAME>
-$ hugo mod get https://github.com/heyeshuang/hugo-theme-tokiwa
+如果只克隆了主题，保留目录名 `hugo-theme-tokiwa` ，在主题根目录执行
+`hugo server --source exampleSite --themesDir ../.. --port 1314` 。
+示例站使用英文样例和默认模板。笔记站的标签双栏、词条大小写和 About 布局由站点单独提供。
+
+## 2. 浏览和阅读
+
+按 `h` 从首页列表回到左栏，按 `j` 或 `k` 在右侧预览栏目。按 `Esc` 回到预览前的位置，
+按 `l` 、回车或单击栏目确认进入。确认后可以复制地址分享该栏目。
+
+同一标签页会记住每个栏目的页码、选中项和滚动位置。刷新或使用浏览器前进、后退时，
+会回到那次访问的位置。窗口高度变化后，文章可能换页，光标仍优先跟随原来的文章。
+
+从 Tags 找一篇文章时，可以先按 `gt` ，再按 `j` 选中标签。
+按 `Enter` 查看该标签的全部文章，或按 `l` 直接在卡片内挑标题。
+打开文章后，按 `h` 或点击左栏的 Back 可回到之前的位置。
+
+| 按键 | 操作 |
+| --- | --- |
+| `j` 、`k` | 在同一层向下、向上选择，阅读文章时按住滚动 |
+| `h` 、`l` | 回到上层、进入下层，选中文章标题后按 `l` 打开 |
+| `gg` 、`G` | 跳到首项、末项，文章中跳到顶部、底部 |
+| `,` 、`.` | 单屏列表翻到上一页、下一页，文章中打开上一篇、下一篇 |
+| `gh` 、`gp` 、`gt` 、`gc` 、`gs` 、`ga` | 依次前往首页、归档、标签、分类、系列、关于 |
+| `/` | 光标在内容区时聚焦站点搜索框，按 `Esc` 清空搜索并退出 |
+| `d` 、`u` | 在文章中快速向下、向上滚动 |
+| `o` | 切换对象导航。用 `j` 、`k` 逐块选择，按 `Enter` 或 `l` 开合选中的折叠项 |
+| `za` 、`zz` | 展开或折叠文章目录、切换桌面专注模式 |
+| `r` | 刷新地址栏里的页面。输入框中正常输入，长按不会连续刷新 |
+| `Esc` 、`Ctrl+C` | 退出键盘导航。卡片内按 `Esc` 先回到标签，有选中文字时 `Ctrl+C` 仍可复制 |
+
+专注模式下，宽表格和长代码会利用正文两侧的空白。切换后可继续在原位置阅读。
+键盘进入左栏导航或聚焦搜索框时，左栏会自动恢复。系统启用减少动态效果时，`zz` 直接切换。
+
+文章默认连续滚动。想逐段精读时按 `o` 启用 `Object Navigation` ，青绿色高亮会落在
+当前阅读位置。标题、段落、列表、表格、图片与图注、代码块和折叠项按正文顺序选择。
+按 `d` 或 `u` 仍可快速滚动。再按 `o` 或 `Esc` 退出，正文位置不变。
+
+普通阅读和对象导航共用一套动画节奏。交互时，主题根据浏览器持续提供的帧间隔，
+在 144、120、60、50 和 30 Hz 中选择目标频率。实际帧率取决于设备和页面负载。
+按住按键时，滚动距离按经过的时间计算，长时间卡顿后限制单次移动距离。
+
+## 3. 写作和配置
+
+文章的 `title` 显示在左栏，按 `zz` 后滑到正文上方，随正文滚动。
+`description` 用于列表介绍。正文从二级标题开始，
+正文中的一级标题会隐藏。设置 `toc = true` 后，可用三叶草按钮开合目录。
+
+### 3.1 折叠内容
+
+用 `details` 放自测、推导或补充材料。点击问题的任意位置展开，键盘聚焦后按回车或空格。
+
+```markdown
+{{< details label="自测" summary="只输入“我喜欢吃”，输出形状会怎样变化？" >}}
+每字一个 token，批次大小为 1，隐藏维度为 4096。
+输入 ID 的形状为 `[1, 4]` ，词嵌入输出为 `[1, 4, 4096]` 。
+{{< /details >}}
 ```
 
-Then add to your `hugo.toml`:
-```toml
-[module]
-[[module.imports]]
-  path = "github.com/heyeshuang/hugo-theme-tokiwa"
+普通折叠项可以简写为 `{{< details "展开答案" >}}` ，结尾同上。需要默认展开时，
+用命名参数 `summary="计算过程" open=true` 。正文支持 Markdown、公式、表格和代码块。
+已有的原生 `<details>` 沿用同一套样式。标题中的“自测　”“补充　”等全角空格前缀会自动分栏。
+
+### 3.2 HDR 插图
+
+有普通版和 HDR 版时，把两份同构图的图片放入文章目录，使用 `hdr` 短代码。
+浏览器根据显示能力和图片格式选择其一。`src` 是普通屏幕和不支持候选格式时使用的版本。
+
+```markdown
+{{< hdr src="night.jpg" hdr="night-hdr.avif" alt="夜景中的灯光和暗部细节" >}}
 ```
 
-## available config params
+只有一份带增益图的兼容图片时，可直接按普通 Markdown 图片引用。需要明确保留
+PNG 原图时，在文件名后加 `?hdr=true` 。实际亮度取决于源图、系统设置、屏幕和浏览器。
 
-```toml
-disqusShortname = "YOURSHORTNAME"
-googleAnalytics = "UA-1234567890" # or "G-xxxxxxxx" in Google Analytics v4, in hugo v0.82+
+### 3.3 站点配置
 
-[params]
-description = """
-Tokiwa-iro is the theme color of this site.
-"""
-math = true # for introducing $KaTEX$
-env = "production" # for Google Analytics and DISQUS.
-useChineseFonts = true # for font Noto Serif etc.
-bannerFont = "fonts/exampleFont" # custom your own font for the title.
-postDateFormat = "2006-1-2" # override custom date format posts.
+站点根目录的 `hugo.toml` 控制以下选项。主题根目录的同名文件只负责文件挂载。
 
-[menu]
-# Shown in the side menu.
-  [[menu.main]]
-    name = "Posts"
-    weight = 1
-    identifier = "post"
-    url = "/post/"
-  [[menu.main]]
-    name = "Tags"
-    url = "/tags/"
-    weight = 2
+| 配置 | 作用 |
+| --- | --- |
+| `menu.main` | 定义栏目名称和顺序。笔记站的一级路径按站点根目录组织 |
+| `params.useChineseFonts` 、`params.bannerFont` | 启用中文字体并指定站名字体路径，省略扩展名 |
+| `params.codeScheme` | 可用 `quiet-light` 和 `night-owl-light` ，笔记站使用后者 |
+| `params.fuse` | 启用站内搜索，首页输出需包含 JSON |
+| `params.math` | 启用 KaTeX，亦可在单篇文章中设置 `math` ，渲染依赖外部资源 |
+| `params.social` | 配置侧栏图标，RSS 按钮复制订阅源的 XML 内容 |
 
-[social]
-instagram="http://example.com/"
-bilibili="http://example.com/"
-weibo="http://example.com/"
-zhihu="http://example.com/"
-twitter="http://twitter.com/"
-gitlab="http://gitlab.com/"
-youtube="http://youtube.com/"
-github="http://github.com/"
-```
+## 4. 维护和许可
 
-A complete `config.toml` example is in the `exampleSite` folder.
+Hugo 构建时合并、压缩公共样式和脚本，文件名包含内容指纹。GitHub Pages 使用
+`hugo --minify` 生成的静态文件。含数学表达式的页面按配置加载 KaTeX，含代码的页面
+加载 TextMate。文章首图优先加载，其余 Markdown 图片默认延迟加载。
+主题会为能读取尺寸的本地图片预留空间，并为宽度超过 768 px 的普通本地 PNG 提供多种尺寸，
+由浏览器根据正文宽度和屏幕像素密度选择。
 
+设计原则和回归检查见根目录 `AGENTS.md` ，排版尺寸、配色与交互细节见 `DESIGN.md` 。
+修改某一模块前查看所在目录的 `AGENTS.md` 。重建基础样式前先核对 `webpack/AGENTS.md` ，
+当前打包流程不会自动还原已提交样式中的全部颜色变量。
 
-## Dev this theme
-
-Install node modules
-
-```
-cd blog/themes/hugo-theme-tokiwa
-
-npm i
-```
-
-Unminified development build with sourcemaps
-
-```
-cd blog/themes/hugo-theme-tokiwa
-    
-npm run dev
-```
-
-Build for production with npm run build. CSS and JavaScript files will be output into the starter themes dist folder. e.g.,
-
-```
-cd blog/themes/hugo-theme-tokiwa
-    
-npm run build
-```
-
-## Credit
-
-* [hugoBasicExample](https://github.com/gohugoio/hugoBasicExample.git) is used to mock data.
-* [Tailwind CSS](https://tailwindcss.com/)
-* [Hugo Static Site Generator Blank Starter Theme](https://github.com/jimfrenette/hugo-starter)
-* [Tailwind Toolbox - Minimalist-Blog](https://github.com/tailwindtoolbox/Minimalist-Blog)
-* Fonts. `杨任东竹石体` was used for the banner in the beginning. This font is okay for commercial usage. However, I wonder if it is compatible with ~~GPL~~ MIT, so I replaced it with an `exampleFont` in the `exampleSite`. See `config.toml`.
-* And the open, warm-hearted [Noto Serif CN](https://www.google.com/get/noto/help/cjk/). Always a good choice for Chinese words. Under [OFL 1.1](https://github.com/googlefonts/noto-cjk/blob/master/LICENSE). 
-* Beautiful icons made by [Remix-Design](https://github.com/Remix-Design/remixicon). Under [Apache 2.0](https://raw.githubusercontent.com/Remix-Design/RemixIcon/master/License).
-* [fuse.js](https://fusejs.io/) for fuzzy search, and a [blog post](https://ttys3.net/post/hugo/hugo-fast-search/) (in Chinese) about how to use it. 
-
-Thanks.
-
-## LICENSE
-
-MIT
+主题基于 He Yeshuang 的 Tokiwa，沿用 Hugo Starter Theme、Tailwind CSS 和
+Tailwind Toolbox 的工作。示例内容来自 hugoBasicExample，图标使用 Remix Icon，
+搜索使用 Fuse.js。主题采用 MIT 许可，图标采用 Apache 2.0 许可，详见 `LICENSE.md` 。
+字体许可见 `static/fonts/LICENSE` 。

@@ -8,8 +8,8 @@ such a change, stop and reconsider.
 ## 1. Shared type system
 
 - `--list-line-height: 26px` — the rhythm of 1rem list/title text (16px × 1.625).
-- `--label-font-size` — derived by JS (`syncLabelFontSize` in
-  `site-scripts.html`). It measures the serif font's real glyph height ratio and
+- `--label-font-size` — derived by `syncLabelFontSize()` in
+  `assets/site-scripts.js` . It measures the serif font's real glyph height ratio and
   sets `font-size = (2 × --list-line-height) / ratio`, so the label glyph is
   **exactly two list lines tall**. Shared by the posts year label and the tags
   drop-cap label.
@@ -20,11 +20,10 @@ such a change, stop and reconsider.
   hangs at `dot + gap`; the `ol` gap is kept constant by sizing the indent to
   the widest number.
 - `--list-symbol-size: 0.4em` — the `ul` dot's diameter (left edge on the line).
-- **Digit-aware `ol` indent (JS, `articleLists` in `site-scripts.html`):** a
-  ≥10-item `ol` gets `--ol-indent` = its widest `"N."` width + `--list-gap`
-  (set per-list, measured at the counter font), so the gap stays constant for
-  the widest number — `"10."` gets the same gap as `"1."`. 1-digit lists use
-  the base `--list-gutter`. (Real lists never reach 3 digits.)
+- **Digit-aware list indent** in `assets/site-scripts.js` . The `articleLists`
+  module measures the widest number using the counter font. For multi-digit
+  markers it sets `--ol-indent` to this width plus `--list-gap` . Single-digit
+  lists use the base `--list-gutter` .
 - **INVARIANT — `ol` numbers are LEFT-aligned at the body's line, never
   right-aligned.** Right-aligning them to a fixed period column is what makes
   the list look "aligned inside" (user rejects it). The gap is instead kept
@@ -38,10 +37,22 @@ such a change, stop and reconsider.
   `height: calc(2 * var(--list-line-height) - 1px)`. The 1px shave is
   deliberate: font-metric drift would otherwise let the float indent the third
   title line.
-- Long tags are truncated whole-character with a custom "…" (JS), never shrunk.
+- `fitLongTags()` preserves the font size and shortens long labels by Unicode
+  code point, appending three literal dots. The original label is kept in
+  `data-full-text` so resizing can restore the complete name.
 - **The teal vim pill is this same 2-line label box** (sized by the label's
   line box — glyph + symmetric ~8px leading — never the card's highlight box).
   It only translates; it is never resized. Full pill invariant in §5.
+
+The glyph ratio is cached by font family. Label widths are cached by family,
+size and text. `measureNames()` measures missing labels together in a hidden
+container. Only labels that exceed their allowance need a second batch of
+prefix measurements. Font readiness, completion and failure clear both caches.
+
+Each taxonomy list has a `WeakMap` entry for its width, column count and
+number of cards. Resize events share one animation frame and skip alignment
+when these values match and text measurements are still available.
+Attaching a section forces a fresh alignment and reuses cached text widths.
 
 ## 3. Divider rhythm
 
@@ -59,12 +70,12 @@ taxonomy cards each card shows its divider at the top.
 > a real regression (the vim highlight briefly centered on the card instead of
 > the dividers).
 >
-> Implemented by `align()` in `site-scripts.html`, which measures the actual
+> `align()` in `assets/site-scripts.js` measures the actual
 > text extent and re-balances `paddingTop`/`paddingBottom` to hit GAP. The CSS
 > `padding: 8px 0` on `.tag-card-content` is only the no-JS baseline.
 >
 > **Single source**: `GAP` and `PAD` are defined once as `TAXONOMY_DESIGN` at
-> the top of `site-scripts.html` and shared by `align()` and `taxMeasureBounds()`
+> the top of `assets/site-scripts.js` and shared by `align()` and `taxMeasureBounds()`
 > — never redefine them inline in either function.
 
 ### Three content cases
@@ -84,184 +95,190 @@ The site is a horizontal tree, navigated with one right hand:
 Level 1  site nav    (home title first, then Posts/Tags/Categories/Series/About)
 Level 2  the page    (posts list, taxonomy term post list, or taxonomy cards)
 Level 3  card titles (tags/categories/series — inside a card)
-
-A taxonomy **term** page (e.g. /tags/c++/) is a one-screen post list, exactly
-like home / posts: `_default/taxonomy.html` renders every post in the term as a
-`[data-home-post-item]` row, so the list cursor (`visibleItems()`) drives
-`j`/`k`/`G`/Enter and `,`/`.` pages through — identical to home. Only the
-overview pages (the tags / categories / series waterfalls) navigate cards.
 ```
 
-- `j`/`k` — move within the current level (nav item, post, card, or title).
-  The first `j` or `k` always selects the top item (never wraps to the last).
-- `h` — ascend one level (out): title → card → nav; from a **leaf** (an
-  article) or a taxonomy **term** page it goes back to the page it came from
-  (a list or the cards) and restores the cursor — see "Vim return" below.
-  Returning to the nav highlights the nav item for the page you're on (e.g.
-  `Tags` on /tags/).
-- `l` — descend one level (in): nav → the selected nav item's page; card →
-  its titles. At a leaf (a post or a title) `l` opens the link.
-- `gg`/`G` — first/last of the current level (nav → home; cards, titles
-  and posts → their own first/last).
-- `Enter` — open / enter the selected item (same as `l` at a leaf).
-- `,`/`.` — previous / next page (home & posts pager).
-- `/` — focus the search box. Leader keys: `gh` `gp` `gt` `gc` `gs` `ga`.
-- `Esc`/`Ctrl+C` — exit vim mode. (`body.vim-nav` is purely a class switch; the
-  rows keep their original flush layout — no horizontal inset.)
+A taxonomy **term** page such as `/tags/c++/` uses the same list cursor and
+pager as home and posts. The theme's `_default/taxonomy.html` renders each
+article as a `[data-home-post-item]` row. The overview pages use cards.
+The notebook site shows tags in two columns and categories and series in one.
+
+- `j` and `k` move between siblings. With no selection, either key starts
+  at the first item. The ends of a list never wrap.
+- `h` moves from a title to its card, or from a first-level list or card to
+  the navigation. On an article or a term page it follows the parent
+  relationship described below.
+- `l` enters the selected section, descends into a card's titles or opens
+  a selected article.
+- `gg` and `G` select the first and last item at the current level.
+- `Enter` opens the selected item. On a card it opens the term page, while
+  `l` selects the first title inside the card.
+- `,` and `.` page through home, posts and term lists. On an article they
+  follow the previous and next links in the footer when available.
+- In an article, lowercase `o` toggles Object Navigation. In this mode
+  `j` and `k` select blocks, `Enter` or `l` toggles a selected disclosure,
+  and `Esc` returns to continuous reading. The fast scroll keys `d` and
+  `u` work in either mode.
+- A single unmodified lowercase `r` stops keyboard motion and calls
+  `location.reload()` on the committed address. During a preview,
+  `pagehide` saves the view from before entering the navigation. A held key,
+  text input or IME composition cannot trigger another reload.
+- `/` focuses search when the field exists and the nav cursor is inactive.
+  Entering the nav or focusing search this way reveals the rail.
+  Leader keys are `gh` , `gp` , `gt` , `gc` , `gs` and `ga` .
+- `Esc` in the nav cancels the preview and restores the position from
+  before entering the nav. In a card's titles it returns to the card.
+  In a list or on a card it clears the cursor.
+- `Ctrl+C` copies selected text. With no text selected it exits Vim mode,
+  cancelling any temporary navigation preview.
 - **RSS is not in the nav.** It lives in the **aside** as a social-style icon
   (`layouts/partials/svg/rss-line.svg`, shown via the same `social-follow`
   group as the other `[params.social]` links). Clicking it is **not a link** —
   it **copies the feed's XML to the clipboard** (a delegated `[data-rss-copy]`
-  handler in `site-scripts.html` fetches the feed and writes it via
+  handler in `assets/site-scripts.js` fetches the feed and writes it via
   `navigator.clipboard`, with a brief teal/red colour flash for
   success/failure). The feed URL is `site.Home.OutputFormats.Get "RSS"`
   (`/index.xml`).
 
 ### Vim return — h on a leaf restores where it came from
 
-The leaves (articles) and the taxonomy term pages sit one level below a list
-(home / posts / term) or a card (tags / categories / series). Leaving one of
-those (`l`/Enter, or a mouse click on the item) is a **real navigation**, so
-the vim state would be lost. Before leaving, `openActive()` / `taxOpen()` /
-the click handler save a return context — which page (`path`), the list page
-number and the row's link, or the card index (and preview index) — into
-`sessionStorage` (`tokiwa.vimReturn`). The saved `path` is **`effectivePath`**
-(the page actually shown), not `window.location.pathname`: the nav live-preview
-shows home / posts / the taxonomies on a shared URL, so the URL would record
-the wrong page to return to (clicking a home row while /posts/ is the URL used
-to return to /posts/). `effectivePath` is **normalized** (no trailing slash,
-home = `/`) — its initial value is `normalizePath(location.pathname)`, the same
-form `applyPreview` uses, so a saved path always matches the URL form used in
-comparisons. A trailing slash in the saved path silently breaks `h` on a real
-page (e.g. a term page): `returnToSource`/`applyReturnRestore` compare it
-against the slash-less URL, never match, and `returnToSource` then navigates to
-`path + '/'`, i.e. a double-slash URL — the page reloads with the context still
-pending and `h` loops forever. Both functions normalize defensively for that.
-On the target, `h` (`returnToSource()`) navigates back one level.
-**A first-level page (home / posts / tags / categories / series / about) is only
-ever shown inside home — returning to one lands on home (`/`), never on that
-page's own URL**, so those pages don't appear during navigation. The home page
-then loads the saved page's content into the right pane via the same SPA swap
-(`applyReturnRestore()` → `previewNavTo()`), switches to the saved page number,
-re-selects the exact row / card / card-preview that was highlighted, and
-re-enters vim mode. **Only an article carries a saved context** (its parent
-isn't derivable); a **taxonomy term page derives its parent from its own URL**
-(`taxonomyFromTermPath()`: `/tags/c++` → `/tags` + the C++ card via the tag
-link's `href`), so `h` from a term page returns to home with the taxonomy
-overview loaded and the exact card re-selected — no saved context needed. A
-restored return is a **committed page**, so `restoreCursor()` also calls
-`updateNavCurrent()` afterwards — otherwise the nav item for the returned-to
-first-level page would show no purple-red (the SPA swap only loads the content).
-The
-context survives the real navigation but is per-tab and cleared once applied —
-so a later `h` on the same page goes to the nav, not back here. Without a
-context (direct / search / nav navigation) `h` on a leaf keeps the classic
-behavior: enter the nav. Leaving for a different top-level page via the nav
-(`openNavItem()`) clears a pending context, since that navigation supersedes
-the h-back.
+Opening an article from a list or card stores the source view in
+`sessionStorage` under `tokiwa.vimReturn` . On arrival, `loadNavigation()`
+checks that the saved link matches the article and attaches the source to
+that article's history entry in `history.state.tokiwaSource` .
 
-**First-level pages also redirect when visited directly.** A direct visit to
-`/posts/`, `/tags/`, `/categories/`, `/series/` or `/about/` (address bar,
-external link) is intercepted by a small script in `baseof`'s `<head>` (it runs
-before the body renders, so the standalone page never flashes) and redirected
-to `/?to=<path>`; home's `tokiwaLoadToPage()` then loads that page's content
-into the right pane via the same SPA swap and commits it (the purple current-
-page indicator), consuming `?to=` via `replaceState` so the URL becomes plain
-home. This list MUST match `FIRST_LEVEL_PATHS`. Taxonomy **term** pages (e.g.
-`/tags/c++/`) are real pages and are never redirected.
+Pressing `h` or clicking Back calls `returnToSource()` . It opens the source
+path and passes the saved view to that page for restoration. When an
+article has no saved source, `h` selects the site title and Back opens home.
+A term page always has a parent. For example, `taxonomyFromTermPath()`
+maps `/tags/c++/` to the C++ card under Tags. A saved overview position is
+used when it refers to that card.
 
-**Home itself is a real link.** Clicking the site title (`data-site-title`) or
-pressing `gh` navigates to `/` for real (a normal logo→homepage click) —
-`openNavItem()` special-cases the home target. The other first-level items
-(posts / tags / categories / series / about) still commit **in place** via the
-SPA preview; only home is a real navigation.
+### Section memory and browser history
+
+Home, Posts, Tags, Categories, Series and About each have a real address.
+For example, opening or reloading `/posts/` starts with the Posts document
+that Hugo generated. The legacy home query `/?to=/posts/` redirects to
+`/posts/` . The routes in `assets/site-scripts.js` determine which same-origin
+destinations can share the current document.
+
+**Two kinds of memory** keep the latest location in a section separate
+from the location in an earlier browser visit.
+
+| Scope | Stored key | When to restore |
+| --- | --- | --- |
+| Section | `tokiwa.section:<path>` | Enter a section again from another section |
+| Visit | `tokiwa.visit:<id>` | Reload, Back or Forward to that exact visit |
+
+`rememberView()` saves both records in tab-local session storage, with an
+in-memory fallback when storage is unavailable. The history entry holds
+the visit key in `history.state.tokiwa` . If the reader visits Posts, Tags
+and Posts again, moving in the second Posts visit leaves the first visit's
+position intact. Pressing Back twice restores that first position.
+
+- `captureView()` records the visible path and document scroll position.
+  For a list it also records the page, the row index, the article link and
+  the list's internal scroll position. When no row is selected, the first
+  visible article anchors the page without creating a keyboard selection.
+- `restoreList()` looks up the article across all rows and shows its current
+  page. A change in window size can move the same article to another page.
+  The saved page and row indices provide a fallback if the link is missing.
+- `restoreCard()` looks up the term path and the selected title's link,
+  falling back to their indices. A restored title also reopens its parent
+  card. `restoreView()` restores scrolling and reveals an offscreen cursor.
+
+A confirmed section change creates one history entry with `pushState()` .
+The initial visit uses `replaceState()` . Page turns and temporary previews
+leave history unchanged. On `popstate` , `restoreHistory()` restores the
+destination's title, pane and visit record, falling back to section memory.
+If a reload has emptied the section cache, the browser reloads the destination
+in that same history slot. The `pagehide` and `pageshow` handlers preserve
+the committed view across full navigations and browser cache restores.
 
 ### Nav live-preview (first-level pages)
 
-On a **first-level** page — a page that is exactly one of the nav destinations
-(home / posts / tags / categories / series / about) — the nav is a live
-preview: `j`/`k`/`gg`/`G` moving the cursor **loads the selected page's main +
-footer into the right pane via fetch**, in place — not a navigation, so the URL
-never moves (every first-level page shares the entry URL, e.g. `/`).
-> **INVARIANT: the home title link's href is ALWAYS the relative `/`**
-> (`site-header.html` / `page-header.html` — never the absolute `BaseURL`).
-> `isFirstLevel()` and `navItemForHref()` compare nav hrefs to the pathname, so
-> an absolute href (e.g. `https://site/`) makes home look like an external page:
-> `isFirstLevel()` returns false on `/`, the nav live-preview dies on the home
-> page of the deployed site, and `gh` / a home click fall back to a real
-> navigation. Only a relative `/` keeps home a first-level page in production
-> (the menu links are already root-relative). This was a real deployed-only
-> regression.
-Each move
-bumps a `previewRequestId`; a stale response is dropped, so rapid j/k always
-settles on the last selection. **On first open the cache is pre-warmed**:
-`prefetchFirstLevel()` (fired from the boot block on a first-level page) fetches
-every first-level nav destination — home + posts / tags / categories / series /
-about — and `cachePreviewPage()` stores the parsed main/footer in
-`previewCache` (keyed by normalized path), **without applying it**, so the
-on-screen page is never disturbed. `previewNavTo()` then applies straight from
-the cache, so every j/k/gg/G move is instant (no network wait per move); a miss
-still fetches and warms the cache for the next move. The prefetch is
-fetch+cache only — the `previewRequestId` stale-drop and the purple-red commit
-rules are unchanged. The swap re-boots the target's machinery through
-the re-callable modules `oneScreenPage.boot()/.teardown()` (home / posts / term)
-and `taxonomyCards.boot()` (tags / categories / series) — refactored from
-one-shot IIFEs for exactly this — so the paginated list, the pinned footer and
-the card dividers stay correct. Each `oneScreenPage.boot()` starts the list at
-**page 0** (`currentPage = 0`): the paginator must not carry a previous page's
-position across a swap, so home on page 5 loading posts shows posts page 1, not
-page 5 (a later vim-return `restoreCursor()` can still bring back a saved page
-number). The list-cursor config (`currentListConfig()`)
-is re-derived from the shown content (not the URL), so the vim highlight and
-Enter-open follow home vs. the posts archive; and `effectivePath` tracks which
-page is shown so `h` from main returns to that page's nav item. Crucially,
-**j/k/gg/G only preview — they never turn a nav item purple-red**: the purple
-current-page indicator is set only on a commit (`l`/Enter via
-`enterMainContent()`, or a mouse click), never while the cursor is merely
-moving (`updateNavCurrent()` is called from those commits, not from
-`applyPreview()`). On those pages `l`/Enter moves the cursor into the main
-content **and selects its first item** (the mirror of `h` selecting the
-current page's nav item). The template never colours the nav purple (the old
-`{{ if in (Permalink) (URL) }}` class is gone) — `updateNavCurrent()` is the
-only source, called from a commit, so "where am I" (the purple) only ever
-appears on a committed page. `h` back to the nav cancels it
-(`navEnter()` → `clearNavCurrent()`): the purple is shown ONLY while IN the
-content, never while navigating the nav.
-External / feed links are not
-previewable pages — they only highlight, `l`/Enter still opens them. Articles (about) are
-not previewable (the swap is skipped; the nav only highlights and `l`/Enter
-navigates there). On deeper pages (taxonomy term pages) the nav keeps the
-classic behavior: `j`/`k` move the highlight and `l`/Enter navigate there.
+`committedPath` identifies the section in the address bar. `effectivePath`
+identifies the visible pane. The two can differ while previewing. Stored
+paths have no query, fragment or trailing slash except for the root `/` .
+The site title links to `/` and menu entries use the corresponding section
+paths. Search results are excluded from the nav cursor's sibling list.
 
-Mouse clicks on the nav behave the same way: on a first-level page, clicking a
-nav link (or the home title) runs the same fetch + swap, so the mouse and vim
-are two inputs on one engine. The click updates the purple-red current-page
-indicator and blurs the clicked link so the indicator shows immediately
-(matching a real page load). And if the vim cursor was in the nav, the click
-**moves it into the loaded content and selects its first item** — exactly like
-`l`/Enter — so the next `j`/`k` move the content, not the nav (a plain click
-outside vim mode just shows the content without activating a cursor).
-External links and non-previewable targets (articles / 404) fall back to a
-real navigation; clicks from deeper pages navigate normally.
+1. **Enter the nav.** `navEnter()` captures the current view as `originView`
+   before moving the cursor to the rail. The committed section keeps its
+   `aria-current` marker while the teal cursor indicates the preview.
+2. **Preview.** `j` , `k` , `gg` and `G` swap the main and footer together.
+   The pane shows the section's remembered page and scroll position while
+   the cursor stays in the nav. The address, document title and history
+   remain unchanged. Repeating a key at the edge preserves the current pane.
+3. **Confirm.** `l` , Enter or a plain menu click commits the selected
+   section. `commitSection()` updates the title and section marker and
+   restores the destination's saved view. When entering from the nav with
+   no saved selection, it selects the first available row or card.
+   Confirming the current section reuses its existing history entry.
+4. **Cancel.** `Esc` invalidates pending requests, restores the committed
+   pane and reapplies `originView` with its page, selection and scrolling.
+   Entering Zen from the nav also cancels a pending preview.
 
-The **g-leader routes through home** — home is the SPA shell, and a
-first-level page is only ever shown inside home's pane, so
-`gh`/`gp`/`gt`/`gc`/`gs`/`ga` behave identically from any page:
-- `gh` — a real navigation to `/` (the logo → homepage click);
-- `gp`/`gt`/`gc`/`gs`/`ga` — already on home → the target is previewed into
-  the pane in place (the shared `openNavItem()` / `previewNavTo()` engine);
-  from a deeper page (article / term) → a **real navigation to `/?to=<path>`**,
-  reusing the same redirect `tokiwaLoadToPage()` handles for direct
-  first-level visits: home's clean chrome loads (the site nav, header, rail,
-  aside — all home's) and the target is SPA-previewed into the pane, committed
-  (purple) and the `?to=` consumed via `replaceState` so the URL becomes plain
-  home. Only the pane ever shows the SPA; nothing of the originating article
-  lingers. So every way of "selecting" a first-level page — j/k/gg/G preview,
-  `l`/Enter commit, mouse click, and the g-leader — lands in the same pane.
+A plain click on a row or card in a different preview commits that section
+before opening the child. Modified clicks retain browser behavior. The
+shortcuts `gh` , `gp` , `gt` , `gc` , `gs` and `ga` commit their destinations
+in place from first-level sections. From an article or term page they open
+the destination directly. Article and term pages have their own documents.
 
-The nav also takes priority over the reading view: once `h` has entered the
-nav, `j`/`k`/`gg`/`G` operate on the nav cursor even on a reading page (e.g.
-/About/), instead of scrolling the article.
+`readPane()` saves the child nodes of the main area and footer, the title,
+path and single-screen flag. The per-document `previewCache` holds the six
+first-level sections. `applyPreview()` detaches the old list and moves the
+destination nodes into the existing shell with `replaceChildren()` . A return
+visit preserves node identity, event listeners and list measurements.
+Disclosure formatting and CJK spacing run once per entry before layout.
+
+`prefetchFirstLevel()` starts after the first frame and fetches one missing
+section at a time with low priority. Idle callbacks have a 750 ms timeout,
+with an 80 ms timer fallback. A hidden document pauses the queue. Data
+saving and 2G connections disable background fetching. Prefetch, preview
+and confirmation share `pendingPreviews` by path. Only the latest
+`previewRequestId` can replace the pane. A failed preview leaves the current
+pane in place. A failed confirmation opens the section URL directly.
+
+### Navigation motion
+
+`assets/frame-clock.js` provides `window.tokiwaFrames` for navigation,
+continuous reading and Object Navigation. During interactions it samples
+`requestAnimationFrame()` intervals and selects a target of 144, 120, 60,
+50 or 30 Hz. Each sample window drops the longest interval. A higher
+target requires several consecutive windows of faster callbacks. Sampling
+stops when idle or hidden. Actual frame delivery depends on the browser
+and the work needed to render the page.
+
+CSS transitions and Web Animations keep their native timelines. When
+callbacks arrive faster than the target, browsers that support `linear()`
+use the original easing curve sampled at the target cadence. Scrolling
+and key repeats use elapsed time and limit catch-up after a stall.
+
+`assets/navigation-motion.js` applies cursor and content transitions after
+the navigation state changes. A new action can interrupt a running transition.
+`assets/reading.css` controls hover feedback.
+
+| Action | Duration | Visual change |
+| --- | --- | --- |
+| Link hover | 100 ms | Color and underline |
+| Move the keyboard cursor | 120 ms | A single highlight slides to the next item |
+| Select a block while scrolling | 180 ms | The highlight moves with the viewport |
+| Preview a section | 140 ms | Content enters from 4 px to the right |
+| Turn a page | 180 ms | The list enters from 12 px to the right or left |
+| Enter or return | 200 ms | Content enters from 10 px to the right or left |
+
+The moving highlight follows the measured selection rectangle. Wrapped
+titles and jumps over 180 px use the native highlight immediately. Article
+objects allow jumps up to one viewport height. Their temporary highlight
+uses document coordinates and stays attached while the viewport scrolls.
+Scrolling clears the other temporary highlights. Resizing clears all of
+them. Pane transitions animate the children of `main` so the pane's own
+Zen transform stays intact.
+Reduced motion skips these transitions, including the hover effect's timing.
+
+### Keyboard focus and cursor movement
+
+While the navigation cursor is active, `j` , `k` , `gg` and `G` move that cursor.
 
 Keys come from the keyboard via `e.key` — except `,`/`.`, which match the
 physical key via `e.code` (a Chinese IME emits `，。` through `e.key`, so only
@@ -273,76 +290,61 @@ The model is the same as vim-like file managers (ranger / yazi) and TUI apps:
 `j`/`k` siblings, `h` parent, `l` child, `Enter` open — a deliberately familiar
 mental model for vim users.
 
-Vim mode is remembered independently of the mouse: the `vim-active` highlight
-persists even while the cursor moves, and the mouse is never blocked — hovering
-a link still shows its hover sweep/color alongside the keyboard highlight, and
-clicks work normally. Only the keyboard exits vim (`Esc` / `Ctrl+C`), or a vim
-action like `j`/`k`/`h`/`l`/`gg`/`G` moves the highlight while it stays active.
-`enterVim()` blurs the focused element so a previously clicked link's `:focus`
-tone can't linger, but no pointer event touches the vim state.
+Moving the mouse keeps the `vim-active` highlight. Hover feedback and normal
+clicks remain available. `enterVim()` blurs the focused element to clear any
+lingering focus style from a previously clicked link.
 
-Holding `j`/`k` in a list (nav / posts / taxonomy) advances the selection at a
-constant cadence — one item every `LIST_REPEAT_MS = 180ms` — driven by a rAF
-accumulator, not the OS key repeat (which would stall ~500ms after the first
-move). The first press moves one item immediately, then the loop keeps stepping
-until release, which stops instantly. Inside an article the hold is a constant
-velocity instead (see below), so a list is item-to-item and an article is
-pixel-by-pixel.
+Holding `j` or `k` with a navigation or object cursor moves immediately, then
+advances once per `LIST_REPEAT_MS` interval (180 ms) using animation frames.
+Releasing the active key stops the movement. When reversing direction,
+releasing the previous key leaves the new direction active. Losing window
+focus stops movement and clears incomplete leader sequences.
 
-On the waterfall pages (tags / categories / series) the selection glides at the
-edges: selecting the first card from the second never forces a jump to the top,
-but pressing `k` again on the first card (or holding `k`) smooth-scrolls the
-remaining distance to the page top, and symmetrically `j` on the last card
-smooth-scrolls to the bottom (`cardCursor`'s `onEdge` → `window.scrollTo`). The
-selection stays pinned at the edge while the page glides.
+At either end of a taxonomy overview, the selected card stays highlighted.
+Pressing `k` on the first card scrolls the rest of the way to the top.
+Pressing `j` on the last card scrolls to the bottom.
 
-Every level's selectable siblings are either a **list** (nav links, posts rows,
-card titles) or a **card** (the taxonomy waterfall). That single-level model is
-the code, not just the design: all four panes run the **same cursor engine**
-(`makeCursor` in `site-scripts.html`), differing only in `items()` (where the
-siblings come from) and `onSelect()` (how the highlight is painted):
+All five cursors share `makeCursor()` in `assets/site-scripts.js` . Each cursor
+supplies its siblings through `items()` . The article cursor uses `planMotion()`
+before the highlight changes. The other cursors use `onSelect()` afterwards.
 
 | pane          | items()                                  | highlight         |
 | ------------- | ---------------------------------------- | ----------------- |
 | site nav      | `navItems()` (cached, re-query if empty) | pill              |
 | posts list    | `visibleItems()` (live)                  | measured overlay  |
 | cards         | `taxCards()` (live)                      | measured overlay  |
-| card previews | `taxPreviews(active card)` (live)        | — (card box only) |
+| card previews | `taxPreviews(active card)` (live)        | title pill inside the card overlay |
+| article       | visible top-level blocks (cached)        | block tint and optional outline |
 
-`move` / `jump` / `enter` / `clear` are shared and cannot drift apart: first
-press starts at the top, edges clamp (an already-at-edge press is a no-op that
-doesn't re-scroll), `gg`/`G` jump first/last. `activeCursor()` picks the pane
-(nav → card preview → cards → list). The only custom bits left are the pane
-transitions: `h` enters the nav (selecting the current page's item), `l`
-descends into a card's previews, `h` ascends back to the card (preview cleared,
-card re-selected), and `exitVim()` clears all four panes.
+`move()` and `jump()` use the active cursor chosen by `activeCursor()` in
+priority order of nav, article object, card title, card and list.
+Movement stops at each end, with the card scroll behavior above.
+`h` enters the nav from a first-level
+list or card. Within a card, `l` selects the first title and `h` returns
+to the card. `exitVim()` clears all cursors and stops active motion.
 
-A single article (reached by opening a list item) is the deepest node — it has
-no list, so `j`/`k` become smooth scrolling instead of item movement, modelled
-as a car at constant velocity from the very first frame (the first movement is
-small, not a burst): holding keeps the same constant speed, and **releasing
-stops instantly — no tap glide** (a quick j/k press moves only the ~1-2 frames
-it was held, then stops, exactly like `d`/`u`; the loop is time-based, so the
-speed holds even if the frame rate wobbles). `d`/`u` scroll at `READ_FAST = 5×`
-the j/k speed (like Ctrl+d/Ctrl+u) — same stop-on-release behavior, different
-distance per key. `gg`/`G` jump instantly to the top / bottom.
+`isReading()` uses the presence of `article .c-rich-text` in the original
+document. Only `single.html` renders that combination. A section preview
+can replace the contents of `main` without changing the reading mode.
+An article always opens in a separate document. Its scrolling and block
+selection are described in §8.
 
-A page is "reading" (`isReading()`) only when it is a real single article —
-detected by `article .c-rich-text`, which only `single.html` renders.
-`terms.html`, `list.html` and 404 also emit an `<article>`, but those are
-content wrappers; treating them as reading would hijack `j`/`k` into scrolling
-instead of navigating (e.g. `/categories/` with nothing categorized has an
-empty article and no cards).
+The article header uses `page-header.html` for the title, TOC and Back
+link. An article has no menu or search box. The Back link uses
+`window.tokiwaArticleBack()` and shares the saved-source behavior of `h` .
 
-The article header (`single.html` → `page-header.html`) carries the TOC and
-**no site navigation** — the nav block (`site-navigation.html`, which also
-holds the search box) is replaced by a single "← Back" link
-(`[data-article-back]`). Clicking it calls `window.tokiwaArticleBack()`
-(site-scripts), which is exactly the `h` key on a leaf: `returnToSource()`
-navigates back to the page the article came from and restores the cursor there;
-with no saved context (e.g. a direct visit / search) it falls back to home.
-`fastsearch.js` is guarded so its absence of `#searchInput` / `#searchResults`
-on articles never throws.
+### Search and keyboard focus
+
+With `params.fuse` enabled, `site-navigation.html` provides the search field
+and results list. `static/lib/fastsearch.js` initializes only when both
+elements exist. First focus loads `/index.json` . While the request is pending,
+typing updates the field. Once the index is ready, Fuse searches only the
+current query. A failed load can be retried on the next focus or input.
+
+Results keep Fuse's ranking. The first six candidates are deduplicated by
+permalink. While composing text, the input method owns the keystrokes.
+Outside composition, `Esc` clears the field and results and releases focus.
+A late index response leaves a dismissed search empty.
 
 ## 5. Highlight (vim cursor) — align to dividers
 
@@ -385,36 +387,87 @@ on articles never throws.
   a relatively-offset link whose background pokes below its box, and a relative
   offset never reflows the titles. Deselection (moving to another card) and
   vim-exit reset the shift.
-- **Only `l` to the NEXT layer turns the PREVIOUS layer's font purple-red**
-  (medium-red-violet, the same as the nav's current-page indicator): nav →
-  content turns the nav item purple (set only by `updateNavCurrent()` on a
-  commit — the template never colours it, see §4); card → previews turns the
-  card's tag label purple-red AND drops its teal pill (a `preview-open` class that `taxDescend()` adds and `taxAscend()` /
-  `exitVim()` remove). Ascending (`h`) restores the label's original font
-  colour and its pill.
+- `updateNavCurrent()` marks the committed section in purple-red while
+  the cursor is outside the nav. The home title retains its normal color.
+  An exact match sets `aria-current` to `page` . A parent section on a term
+  page uses `location` .
+- Descending into a card adds `preview-open` . The card label turns
+  purple-red and loses its teal pill. Ascending to the card restores the
+  label's original color and pill.
 
-## 6. File map
+## 6. Templates and browser assets
 
-- `layouts/partials/site-scripts.html` — vim navigation (`makeCursor`),
-  one-screen pagination (`buildPagesByHeight` / `pinBottomRails`), taxonomy
-  centering (`align()`), label font (`syncLabelFontSize()`), highlight
-  (`taxMeasureBounds()`), reading-page detection (`isReading`).
-- `layouts/_default/baseof.html` — `<style>` blocks for the type system, divider
-  rhythm, vim breathing room, and highlight overlays. The vim/highlight CSS must
-  stay OUTSIDE the `$oneScreen` conditional — it runs on every page, not just
-  home/posts. The browser tab shows the site title, followed on other pages
-  by the page title from `.Title` when available.
-- `layouts/_default/terms.html` (site root) — unified taxonomy overview template;
-  tags get the two-column `.waterfall`.
-- `layouts/_default/taxonomy.html` (theme) — unified taxonomy **term** template:
-  all posts in the term as `[data-home-post-item]` rows inside
-  `[data-home-posts-container]`, so every term page is one-screen like home.
-- `layouts/partials/one-screen.html` — single source of truth for "is this a
-  fixed one-screen page?" (home / posts section / taxonomy term / about / 404).
-  Used for both
-  the `body.home-one-screen` class and the footer block default — the block
-  default is a separate template that only receives `.`, so it can't see a
-  `$oneScreen` variable defined at the top of baseof.
+### 6.1 Shared bundles
+
+`layouts/partials/theme-assets.html` uses Hugo Pipes to concatenate, minify
+and fingerprint three resources. Both the base template and the script
+loader call the same cached partial. The output names below precede
+minification and fingerprinting.
+
+- `tokiwa/layout.css` starts with `static/css/tokens.css` , then the
+  stylesheet named by `data/webpack_assets.json` under `static/dist/`
+  and finally `assets/layout.css` .
+- `tokiwa/reading.css` combines `assets/reading.css` and `assets/details.css` .
+- `tokiwa/site.js` loads `assets/frame-clock.js` before
+  `assets/navigation-motion.js` and `assets/article-title.js` .
+  Locales other than `en` include
+  `static/lib/pangu.min.js` before the final `assets/site-scripts.js` .
+
+`layouts/_default/baseof.html` loads the layout bundle before custom CSS
+and the reading bundle after the font and code styles. This keeps the
+cascade consistent across section swaps. It preloads the site script.
+`layouts/partials/site-scripts.html` executes it after the page markup
+and includes the optional script from the webpack manifest only when
+the file has content.
+
+`assets/site-scripts.js` handles navigation, visit memory, pagination,
+card layout and reading interactions. It runs `prepareDetails()` and
+CJK spacing before initial measurements. `window.tokiwaMotion` handles
+navigation movement and `window.tokiwaTitle` handles the article heading.
+
+### 6.2 Page-specific resources
+
+`layouts/partials/resource-content.html` returns rendered body content for
+individual pages, sections other than Posts, and taxonomy overviews. The
+home list, Posts archive, term lists and 404 page omit their Markdown bodies.
+
+- `code-theme.html` includes the deferred TextMate script only when the
+  rendered body contains a `code` element. This includes inline code and
+  plain-text fences, which still need the copy handler.
+- When math is enabled, `math.html` checks for potential delimiters outside
+  elements ignored by KaTeX, including `pre` and `code` . A match loads
+  the KaTeX stylesheet, renderer and auto-render extension.
+- With `params.fuse` enabled, non-article pages defer Fuse and
+  `static/lib/fastsearch.js` . The search index waits for first use.
+- `layouts/_default/_markup/render-image.html` defaults the first Markdown
+  image to eager loading with high priority and subsequent images to lazy
+  loading. It preserves explicit attributes and supplies dimensions when
+  local image metadata is available. SVG dimensions require explicit
+  pixel sizes. A viewBox alone supplies no intrinsic pixel dimensions.
+  For local PNGs wider than 768 px, the hook can generate `srcset`
+  candidates at 768, 1536 and 2304 px, stopping at the original width.
+  The original URL stays in `src` . On desktop, `sizes` follows the pane's
+  70% share of the inner shell up to 63 rem. Explicit dimensions, inline
+  styles, `srcset` or `sizes` suppress automatic candidate generation.
+  Preserve high-bit-depth PNGs and files marked for HDR, color profiles,
+  gain maps or animation. Use `?hdr=true` to explicitly retain original bytes.
+- The `hdr` shortcode gives a single `picture` two sources. The browser
+  selects the HDR candidate only if its media condition and type match.
+  Keep the SDR fallback and the source together when adding a caption.
+  In supported browsers, HDR images and videos may use the full available
+  luminance range while site colors stay unchanged.
+
+### 6.3 Page templates
+
+- `layouts/_default/baseof.html` owns the shell and browser title. Other
+  pages append their `.Title` to the site title when available.
+- The site's `layouts/_default/terms.html` renders the taxonomy overview.
+  Tags use the two-column `.waterfall` layout.
+- The theme's `layouts/_default/taxonomy.html` renders each term's posts
+  as `[data-home-post-item]` rows inside `[data-home-posts-container]` .
+- `layouts/partials/one-screen.html` selects the single-screen layout for
+  home, Posts, About, term pages and 404. Both the body class and the
+  default footer use this decision.
 
 ## 7. Footer — one shared home-pager
 
@@ -433,11 +486,11 @@ a non-empty override rendering nothing — About is a fixed one-screen page with
 **no footer**. Taxonomy overview (`terms.html`) renders nothing (the one-screen
 condition is false; an *empty* `define "footer"` does **not** override a
 `block` default in Hugo — only a non-empty one does, so keep the gating in
-baseof). 404 is one-screen too but also overrides the footer to nothing (an
-*empty* `define "footer"` in `404.html`) so the home-pager never shows on it.
+baseof). The one-screen 404 page uses an HTML comment inside its footer
+override in `404.html` to suppress the default pager.
 
-The pager's one-screen layout (`body.home-one-screen [data-home-pager]`, in
-baseof) is a 5-column grid — `first`/`prev` on the left, page numbers in the
+The pager's one-screen layout in `assets/reading.css` uses a five-column
+grid with `first` and `prev` on the left, page numbers in the
 flexible middle, `next`/`last` on the right — and **the arrows never move**.
 Every grid cell is flex-centered, and the arrows' `-bottom-1` icon shift is
 neutralized, so the page-number text and the chevrons share the same vertical
@@ -460,24 +513,25 @@ only the right next arrow at the right. Never merge the two wrappers back into
 direct children of the flex row — a lone flex child loses the side it belongs
 to.
 
-**When the ellipsis appears** (`buildNumberButtons()`): the pager may occupy
-at most `MAX_SLOTS` number slots (including ellipsis placeholders), and the cap
-is **computed from the actual width** (`computeMaxSlots()`, bounded 5–9): the
-pager grid reserves the arrows' columns and gaps, each slot is a 2-digit page
-number plus the 1.25rem gap, so the widest viewport shows the most numbers and
-a narrow one starts collapsing. If the page count is at most `MAX_SLOTS`, every
-number is shown — no ellipsis, ever (turning one number into an ellipsis would
-still leave the same slot count, just with less info). The ellipsis hides
-pages only once there are MORE pages than slots (the trigger is
-`total == MAX_SLOTS + 1`, not `total == MAX_SLOTS`), so a 4-page archive always
-reads `1 2 3 4`. When hidden, first and last are always shown, a window around
-the current page fills the rest, and the window shrinks until everything fits —
-the current page stays visible on every page. The pager's horizontal layout CSS
-lives OUTSIDE the `min-width: 768px` media query (it applies wherever the pager
-is shown), so the page numbers never fall back to the vertical `ul`/`li`
-stacking in a narrow view.
+**When the ellipsis appears** — During a layout rebuild, `computeMaxSlots()`
+measures the pager width, reserves the four arrow columns and gaps, and
+sets `maxSlots` between five and nine. Each slot allows for a two-digit page
+number and the 1.25rem gap. Page turns reuse this limit.
 
-## 8. Fixed chrome — header & bottom bar never move
+`pageSlots()` shows all numbers while the page count fits. Above that
+limit it keeps the first, current and last page visible. Near either end it
+uses the space saved by an ellipsis for another number. The arrow columns
+stay fixed through page changes.
+
+`buildNumberButtons()` reuses the existing links while the displayed range
+and total stay unchanged. One delegated click handler serves the arrows
+and numbers. The current link uses `aria-current="page"` and displays its
+number in underlined magenta. The status region announces the page
+number and total. Disabled arrows leave the tab order. When a focused
+number is replaced or an arrow becomes disabled, focus moves to the current
+number. Enter on a focused pager link activates that link.
+
+## 8. Fixed header, bottom bar and article reading
 
 On every page — the one-screen pages (home / posts / term / about / 404), the
 scrolling overviews (tags / categories / series) **and the article pages** —
@@ -518,26 +572,147 @@ position on every page.
 > the flex layout (`align-self: end` + the shell's `padding-bottom`) pins the
 > aside at the same spot on home / posts / about / 404 alike.
 
-The one-screen pages (home / posts / taxonomy term pages) are fitted by
-measurement, not hardcoded: `buildPagesByHeight()` reads the real geometry
-(posts container top, footer height, `--aside-gap`) and groups the list into
-pages that fit the available height, `applyPostsHeightLimit()` caps the list's
-height, and `pinBottomRails()` freezes aside + footer as
-`position: fixed; bottom: var(--aside-gap)`. Because everything is measured
-(`getBoundingClientRect`), raising the header or resizing the viewport re-fits
-automatically — nothing is hardcoded. A term page's `<h1>` sits above the
-list and simply reduces the available height.
+Home, posts and term pages calculate their first layout synchronously so
+a section can restore its position as soon as it is shown. Font loading
+completion or failure, list content changes and resizing schedule
+`buildPagesByHeight()` . Repeated requests share one animation frame.
 
-### Article body drops the markdown h1
+`captureLayout()` keeps a `WeakMap` entry for each list container. The row
+measurements depend on list width, root font size, archive label size,
+font revision, row count and whether the entire main area must scroll.
+A mutation observer invalidates them on text or child changes, excluding
+the archive's own year labels. When only the available height changes,
+the pager recomputes breaks from stored heights. Reattaching the same
+nodes with unchanged geometry also reuses the page ranges.
 
-On article pages the header already shows the title, so the body hides the
-markdown level-1 heading it would otherwise render (`body.is-article
-.c-rich-text h1 { display: none }`). The markdown files are shared with other
-sites and keep their own `#` heading — only this rendering drops it. Per
-request this hides **all** h1 in the body (sections also written with `#` are
-h1 too and are hidden as well); `##`-level headings are untouched. The rule is
-scoped to `.is-article .c-rich-text`, so list / taxonomy / about pages keep
-their own headings.
+- `pinBottomRails()` fixes the aside and footer at `--aside-gap` using their
+  untransformed horizontal positions. The inline bottom offset takes
+  precedence over the one-screen aside guard. `observeRail()` measures the
+  aside with a resize observer. The header and main area reserve 12 px of
+  clearance above the aside and footer independently. At desktop heights
+  up to 440 px, menu line spacing contracts before the rail scrolls.
+- `measureRows()` reads all home or term row heights in one pass.
+  `measureSummaries()` fits
+  as many rows as possible with a minimum gap of 1.25rem, then shares spare
+  space between rows up to 2.5rem. The final page caps the gap at 2rem.
+  The last row has no extra trailing gap.
+- The archive aligns year and date columns across all pages. Each page
+  shows the year and divider on its first row and whenever the year changes.
+  `archiveHeights()` reads the differences between consecutive row bottoms
+  in two batches, first with every row marked as a page starter and then
+  with only year changes marked. This includes divider margins.
+  `measurePages()` combines the first-row and continuation measurements
+  in memory, using the same four-pixel allowance on each page.
+- An oversized row gets its own page with internal vertical scrolling.
+  If the heading leaves less than 48 px for the list, the entire main area
+  scrolls as one page. This keeps both the heading and the rows reachable.
+- `turnPage()` handles keyboard and mouse paging. `renderPage()` updates
+  the old and new ranges and keeps the selected row number, clamped to the
+  last row on a short page. `openActive()` checks visibility before opening
+  an article. Repeated resizing follows a stable article anchor, preferring
+  the active cursor, so intermediate page breaks do not move the reader
+  progressively toward the beginning of the list.
+
+### 8.1 Article headings
+
+An article uses the title in the rail or the in-flow Zen title described
+in §12. The rule for `body.is-article .c-rich-text h1` hides every level-one
+Markdown heading in the article body. Level-two headings remain visible.
+
+### 8.2 Native disclosures
+
+`layouts/shortcodes/details.html` renders native `details` and `summary`
+elements. A positional title or named `summary` supplies the question.
+Named `label` supplies an optional badge and `open=true` expands the block
+on first display. Missing titles default to “展开详情”. The title and badge
+are plain text. Only the outermost nested shortcode calls
+`.Page.RenderString()` in block mode, preserving code fences with blank
+lines, list nesting and math delimiters.
+
+`prepareDetails()` handles disclosures whose first element is a `summary` .
+`formatSummary()` uses an explicit `.details-label` first. In plain text,
+two to four Chinese characters followed by an ideographic space and a
+question also produce a badge. The question wraps in its own column.
+An unlabelled action title can pair “展开” with “答案”, “详情”, “计算结果”,
+“步骤”, “解答”, “示例” or “代码”. It uses “收起” when open, both on first
+display and after a native toggle. Other questions and rich summaries
+keep their wording.
+
+`assets/details.css` separates adjacent blocks with one rule and puts the
+state arrow on the first line. The `.details-body` wrapper groups the answer
+beside a vertical rule. Browsers with intrinsic size transitions reveal
+the answer over 230 ms with horizontal overflow left visible for tables
+and code. Reduced motion keeps the native open and close behavior.
+
+### 8.3 Continuous reading
+
+`readStart()` schedules scrolling through `window.tokiwaFrames` .
+`advanceReading()` integrates elapsed time so speed stays independent of
+the display's refresh rate. The `j` and `k` keys scroll down and up at
+420 CSS px/s after a 36 ms ramp from half speed. The `d` and `u`
+keys run five times faster. Reduced motion skips the ramp.
+
+Rounding cumulative distance to device pixels preserves fractional
+movement across frames. Limit catch-up to 40 ms or two frame periods,
+whichever is longer. Releasing a key completes a short tap
+with a minimum distance of about 7 CSS px, or 35 CSS px at high speed. Reversing
+direction, losing focus or pressing `Esc` cancels the old motion immediately.
+`gg` and `G` jump to the top and bottom of the page.
+
+### 8.4 Object Navigation
+
+`createObjectCursor()` indexes the direct children of `article .c-rich-text`
+on entry with `o` . It skips hidden and zero-height elements, separators,
+scripts, styles, links to resources and templates. Each list, table,
+figure, code block or disclosure stays a single object. Changes to the
+direct child list invalidate the index. Leaving with `o` or `Esc` clears
+the selection and disconnects the observer.
+
+The initial selection is the first block whose bottom crosses a reading
+line 18% down the viewport, capped at 96 px. At the top of the document
+the line is at zero. The cursor finds that block by binary search.
+`j` and `k` then move one block at a time. The highlight uses a background
+and shadow without changing line breaks. Tables, figures, preformatted
+blocks and disclosures also get an outline.
+
+`planObjectScroll()` reserves 13% of the viewport height at either edge,
+capped at 88 px. It measures the selected block and its next neighbour
+before changing the highlight. When the viewport needs to move, the
+highlight and scroll share one curve over the 180 ms repeat interval.
+The shared clock advances the scroll by elapsed time within that interval.
+Looking ahead lets consecutive moves carry speed across block boundaries.
+Between selections the scroll uses the stored plan without measuring
+block geometry again. Reduced motion makes the scroll immediate.
+
+Releasing the key stops scrolling if the target already fits with 18 px
+to spare above and below. Otherwise `followObject()` completes the remaining
+distance over 120 ms. Wheel or pointer input and `d` or `u` interrupt the
+follow scroll. If manual scrolling moves the selection out of sight, the
+next step picks up at the reading line. The `gg` and `G` commands select
+the first or last block as they jump.
+
+On a selected `details` block, `Enter` or `l` toggles its native `open`
+state once per press. A focused link, button or summary keeps its own
+`Enter` action. The `h` key clears the object cursor before returning
+to the parent page.
+
+### 8.5 Table of contents
+
+`connectContents()` fits the desktop table of contents between the article
+title and the aside, reserving space for the Back link. With less than
+26 px available it temporarily hides the contents. The clover button and
+`za` share the tab's `tokiwa.tocOpen` preference and a 220 ms transition.
+
+The active section changes as a heading passes 120 px from the top.
+The first heading also covers the introduction. A binary search finds
+the active heading and caches the section's document coordinates. Scrolling
+within those bounds needs no heading measurements. Article resizes, image
+loads and disclosure toggles invalidate the bounds. Headings in closed
+disclosures stay out of the search until the disclosure opens.
+
+Viewport, font and layout changes also request a new height calculation.
+Pending updates share one animation frame. Only an overflowing contents
+pane scrolls to centre its active link, leaving the article in place.
 
 ## 9. Color system — design tokens
 
@@ -574,7 +749,7 @@ the hex value · what it is used for.
 
 | Original   | Token                | Hex       | Use                         |
 | ---------- | -------------------- | --------- | --------------------------- |
-| gray-700   | `--color-text`       | `#4A5568` | body text                   |
+| gray-700   | `--color-text`       | `#000000` | body text                   |
 | gray-600   | `--color-text-muted` | `#718096` | secondary text              |
 | gray-400   | `--color-text-faint` | `#A0AEC0` | placeholder                 |
 | — (custom) | `--color-heading`    | `#01513A` | h1/h2 headings (deep green) |
@@ -607,8 +782,8 @@ the hex value · what it is used for.
 
 | Original              | Token                     | Hex       | Use                                                                                |
 | --------------------- | ------------------------- | --------- | ---------------------------------------------------------------------------------- |
-| medium-red-violet-600 | `--medium-red-violet-600` | `#B23B83` | **normal**: category links, current-page nav (JS), vim parent label, tag underline |
-| medium-red-violet-400 | `--medium-red-violet-400` | `#D77AB2` | **hover**: category links hover, index decoration line                             |
+| medium-red-violet-600 | `--medium-red-violet-600` | `#B23B83` | Category, current section, parent label, article tag hover and focus |
+| medium-red-violet-400 | `--medium-red-violet-400` | `#D77AB2` | Article tag, category hover, index decoration |
 
 #### 9.7 Status
 
@@ -652,11 +827,10 @@ eucalyptus scale is 300/400/600 — 500 was an identical alias and is removed.
 - `--color-heading` (`#01513A`, headings) vs `--teal-dark` (`#2C726E`, selection)
   — two dark green-teals.
 
-> **Caveat — `static/dist/app.css` is a build artifact.** It was post-processed
-> in place to use the tokens, but it is generated by the theme's webpack/Tailwind
-> build. Rebuilding the theme regenerates it with raw values; re-run the
-> tokenizer in that case. The hand-written source of truth is `tokens.css` +
-> the templates.
+> **Build constraint** — Hugo reads the checked-in `static/dist/app.css`
+> when assembling the layout bundle. Running the legacy webpack/Tailwind
+> build can replace its token references with raw colours. Check these
+> references against `static/css/tokens.css` before replacing the file.
 
 ## 10. Code syntax colors — VS Code themes
 
@@ -674,16 +848,11 @@ The colors *inside* code blocks (keywords, strings, numbers, comments…) are
 - Code blocks are emitted raw by `layouts/_default/_markup/render-codeblock.html`
   (`<pre class="tm-code" data-lang>`) and coloured by the engine at runtime.
 - **Deepening knob** — the palette reads pale on the light `--code-bg`, so
-  `code-theme.html` applies `filter: brightness(.9) saturate(1.2)` to
-  `pre.tm-code code`: it deepens every token colour (and the gutter numbers)
-  at render time, leaving the block background, badges and page text
-  untouched. One value to tune: raise brightness / lower saturate for deeper,
-  lower brightness for flatter.
-- **Function hue** — callable names (`entity.name.function`,
-  `support.function`, `variable.function`) use the light-green tier
-  (`#4EAB90`, eucalyptus-400): clearly distinct from the entity teal
-  (`#22827A`) inside code, and harmonious with the deep-green headings
-  (`#01513A`) when inline code sits inside a heading.
+  `code-theme.html` applies `filter: brightness(0.8) saturate(2.0)` to
+  `pre.tm-code code` . This darkens the text and line numbers and increases
+  saturation while leaving the background and badges unchanged.
+- **Function hue** — the `entity.name.function` rule uses `#4EAB90` in
+  `night-owl-light.json` and `#AA3731` in `quiet-light.json` before filtering.
 
 ## 11. Code block chrome — gutter, badges & square corners
 
@@ -702,17 +871,16 @@ stroke is the block's teal border (kept from §9) sharpened by a 0-blur ring.
   numbers because copying reads `code[data-src]` (the raw source captured
   before tokenizing).
 - **Equal-width square badges** — language label `.tm-lang` (top-left) and
-  copy button `.tm-copy` (top-right). Both are `border-radius:0`,
-  `border:none`, translucent teal (`rgba(73,190,183,.16)` = `--teal-hover` at
-  16%) with `backdrop-filter:blur(8px)`, text in `--teal-dark`. The frame is
-  the tint itself, not a stroke. They share one width `--code-badge-w`, set by
+  copy button `.tm-copy` (top-right). Both use a translucent teal background
+  (`rgba(73,190,183,.16)` ) and `--teal-dark` text, with no border or
+  backdrop blur. They share one width `--code-badge-w` , set by
   `tm-highlight` to the widest of the label / `copy` / `copied` / `failed`
   text (≈ label width + 1rem padding), so names centre and `copied` never
   overflows. `pre.tm-code` has `padding-top:3.5em` so the chips float clear of
   the code with ~10px of air. Clicking copy writes `code[data-src]` to the
   clipboard and fires the **same "Copied!" burst as the RSS icon** — the
   label stays `copy` (the burst is the feedback), only a rejected write shows
-  `failed` briefly. The burst lives in `site-scripts.html` as
+  `failed` briefly. The burst lives in `assets/site-scripts.js` as
   `window.tokiwaCopyBurst` (single source, shared by RSS + code blocks).
   The label uses the language's **formal name**. The render hook reads
   `data/code-langs.yaml` via `hugo.Data` to map fence names (`cpp` → `C++`, `cmake` → `CMake`); unknown names
@@ -729,7 +897,7 @@ stroke is the block's teal border (kept from §9) sharpened by a 0-blur ring.
   is hidden (`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`) —
   a custom-styled `::-webkit-scrollbar` would draw a classic, always-visible
   bar that reserves ~8px of layout and disables Chromium's `overflow:overlay`
-  auto-hide — and a themed bar (`.tm-scrollbar`, built by `site-scripts`)
+  auto-hide — and a themed bar (`.tm-scrollbar` in `assets/site-scripts.js` )
   replaces it: square, divider teal (`--eucalyptus-300`), **8px visible in a
   12px grabbable hit area**, shown on scroll / hover, faded out after ~1.2s
   idle, thumb sized by the pre's scroll position. It is **draggable while
@@ -770,144 +938,107 @@ stroke is the block's teal border (kept from §9) sharpened by a 0-blur ring.
   depth (never touching the nesting stack) — matching how VS Code visibly
   colours them.
 
-## 12. Zen mode — `zz`
+## 12. Zen Mode
 
-A VS Code-style focus mode, desktop only (the two-column split only exists at
-`md+`). `zz` toggles it; `za` stays the TOC toggle (both live on the `z`
-leader, so a third key inside the 1.2 s leader window is a no-op).
+### 12.1 Layout and state
 
-- **Global state** — `html.zen` + a `zenActive` flag in `site-scripts`
-  (`window.tokiwaToggleZen`), persisted to `sessionStorage` (`tokiwa.zen`) and
-  restored by a `<head>` script **before first paint**, so a reload never
-  flashes the two-column layout. `--zen-shift` lives on `<html>` (not the
-  shell) so it survives full page loads and SPA content swaps, and is
-  re-measured on load. Leaving the desktop breakpoint auto-exits.
-- **Motion is a state machine** — the CSS transition is gated behind a
-  transient `html.zen-anim` class that `tokiwaToggleZen` adds only for the
-  duration of a toggle (then drops after ~700 ms). So the slide plays exactly
-  once on enter and once on exit; a page load or an SPA content swap while in
-  zen settles directly into the centred layout and **never replays the
-  animation**.
-- **Naming** — the two halves of the shell have semantic names (purely
-  additive `data-*` attributes, no layout/behaviour impact): the left column
-  (header + aside) is **the rail** `data-home-rail`, the right column
-  (main + footer) is **the pane** `data-home-pane`. The whole two-column
-  structure is **the split** inside **the shell** (`data-home-shell`).
-- **2K adaptation** — a dedicated `@media (min-width: 1920px)` layer: on 2K+
-  screens the max-w-capped columns (rail 672px + pane 768px) no longer fill
-  the shell row, so the split is centred (`justify-content: center`) instead
-  of leaving a big empty right gutter. `--zen-shift` is measured from the
-  pane's *untransformed* centre, so zen stays exactly centred at any width
-  (the shift is `railWidth / 2` only while the columns fill the row; on 2K it
-  differs and can even be negative).
-- **One-screen interaction** — on one-screen pages `pinBottomRails()` freezes
-  the aside + footer as `position:fixed` and measures their `left` with
-  `getBoundingClientRect()`, which *includes* the zen transform; a re-pin
-  while zen is on would re-apply the shift on top of the CSS one and shove
-  the footer off-centre (it runs inside the one-screen rAF loop, so it
-  re-fires after every toggle). `pinBottomRails()` therefore temporarily
-  drops `html.zen` while measuring, so the fixed pin always uses the
-  untransformed layout position.
-- **Motion** — pure CSS in `baseof.html` (`@media min-width:768px`):
-  `html.zen` slides the rail (`header` + `aside`) off the left edge
-  (`translateX(calc(-100% - 4rem))`, fading out, `pointer-events:none`) and
-  shifts the pane (`main` + `footer`) left by `--zen-shift`. `--zen-shift` is
-  the measured distance from the pane's *untransformed* centre to the
-  viewport centre (`--zen-shift = paneCentre − vw/2`, which is `railWidth / 2`
-  only while the columns fill the row), so the pane lands exactly centred at
-  any width. It is measured by JS at toggle time, on load and on resize.
-- **Table widening is part of the motion** — a Table Spread table animates
-  its `width` on the same `html.zen-anim` gate, starting WITH the pane (no
-  lag) but running a beat longer (`width .65s cubic-bezier(.4,0,.2,1)` vs the
-  rail/pane `.55s`), so a wide table can never finish widening before the
-  rail has cleared. It reverses on exit. `measureWidths()` measures on a
-  detached clone so the live table's width only changes once (no CSS
-  max-width cap — a cap would snap the table shut the moment `html.zen` is
-  dropped and kill the reverse animation); the transition then slides from
-  the pre-toggle width.
-- **Table Fitting (宽窄两态)** — the named feature that gives a body table
-  a width that fits the pane, and **flattens** it: every table shows its
-  content on as few lines as the space allows — the only difference between
-  the two forms is the width cap. Implemented in `site-scripts.html`
-  (`fitTables`, exposed as `window.tokiwaFitContent`) + `.tbl-fit` +
-  `.tbl-oneline` + `.tbl-flat` in `baseof.html`. *The algorithm* — for each
-  table, measure three widths with the table pinned to `width:1px`
-  (a `width:auto` table stretches to fill the pane, so it would report the
-  pane instead of its honest sizes):
-    `minContent` — every cell wraps to its minimum;
-    `hdrReq`     — headers on one line, body wraps;
-    `maxContent` — nothing wraps at all.
-  - narrow (`maxContent ≤ pane`) → the table's no-wrap width fits the pane,
-    so it is sized to `maxContent` with **every cell kept on one line**
-    (`.tbl-flat` — `th, td { white-space:nowrap }`): all content is shown,
-    never compressed. It does **not** spread in zen (nothing to gain; it is
-    already fully readable at `maxContent`, and stays centred).
-  - wide (`maxContent >  pane`) → flattened to the pane's full width so
-    cells wrap as little as the space allows, headers kept one line when
-    they fit (`.tbl-oneline` — `th { white-space:nowrap }`); body cells wrap
-    only where the width forces them. If even *wrapped* content can't shrink
-    into the pane (`minContent > pane`) it takes `.tbl-fit`
-    (`table-layout:fixed; width:100%`), edges flush with the pane, no
-    scroll, no slide, columns frozen at their natural proportions.
-  - **why fixed layout** — auto layout cannot size a table below its
-    min-content, so squeezing an over-wide table (e.g. an 8-column
-    source-code table) into the pane needs `table-layout:fixed`.
-  - **zen centring** — `html.zen .c-rich-text table` centres with
-    `left:50% + translateX(-50%)` alone; the normal-mode `margin:auto`
-    centring is switched off (`margin-left/right:0`) so a narrow table
-    (already centred by its margins) is not double-shifted off-centre. Every
-    width, narrow or spread, lands centred on the viewport.
-- **Table Spread (突破边界)** — the named feature that lets a wide table
-  break past its container's left/right edges and stretch toward both sides
-  — but only **as needed**: never wider than its content demands, and capped
-  by `--tbl-spread-max`. In this theme it activates in **zen mode**: a table
-  whose max-content exceeds the pane gets auto layout,
-  `width: min(maxContent, --tbl-spread-max)`; it is fully flattened
-  (`.tbl-flat`) when it fits the cap, otherwise headers one line
-  (`.tbl-oneline`) when the width can afford them. A table with little
-  content stays at its own maxContent; only a content-heavy table reaches
-  the cap.
-  *Portable contract:* a host provides `--tbl-spread-max` (this theme
-  measures it as the normal-mode span from the rail's left edge to the
-  pane's right edge — narrower on a 13-inch laptop, wider on 2K); the JS
-  toggles `.tbl-spread` instead of `.tbl-fit` when spread is available.
-  - **wide-ness is judged by max-content, not the wrapped width** — on a
-    wide screen the pane is broad enough that a wide table can still wrap to
-    fit it, so it must be recognised as wide by its *nowrap* width or it
-    would never stretch.
-  - the centring works because in zen the pane is already shifted so its
-    centre sits on the viewport centre; a spread table and a normal table
-    both resolve `left:50%` against the same pane centre.
-- **Code-block spread (zen)** — a code block is treated exactly like a
-  table: its natural width (measured as the pre's border-box at
-  `width:max-content`, cached per block by `codeNaturalWidth` in
-  `site-scripts.html`) is compared to the pane. If
-  it fits, the block stays at the pane width in every mode — never wider
-  than main, so the normal-mode knife-edge is untouched. If it overflows,
-  zen spreads it toward BOTH sides: `width = min(natural, --tbl-spread-max)`,
-  centred by the same `left:50% + translateX(-50%)` rule (`html.zen
-  .c-rich-text .tm-figure`), so a long line is fully visible with NO
-  scrollbar. The width animates on the same `html.zen-anim` gate as the
-  table width (`.65s cubic-bezier(.4,0,.2,1)`), so the widening starts with
-  the pane slide and reverses on exit. Normal mode is unchanged: the block
-  is pinned to the pane and a long line scrolls inside the themed
-  auto-hiding indicator (§11).
-  *Why max-content, not scrollWidth* — the `.tm-line` flex rows let
-  line-code shrink (`min-width:0`), so the pre's `scrollWidth` under-reports
-  the widest line's real width (it came up short by the gutter margin and
-  left a thin scrollbar in zen). `width:max-content` + `getBoundingClientRect`
-  is the honest measure. The cache is re-measured once tm-highlight (defer)
-  tokenizes the code after the synchronous boot (detected by the `.tm-line`
-  gutter appearing, so the raw gutter-less width is not reused), plus a
-  re-fit on `window.load` — and on `document.fonts.ready`, which clears the
-  code-spread cache: a plain `text` block never gets a gutter, so it never
-  re-tokenizes and its cache would otherwise keep the boot-time width,
-  measured with the narrower FALLBACK font before the code webfont (Fira
-  Code) had loaded — zen would then spread it a few px too narrow and leave
-  a thin scrollbar. Both tables and code share one pane-fit entry —
-  `window.tokiwaFitContent` (`fitTables` + `fitCodeBlocks`) — so boot / SPA
-  swap / resize / zen toggle keep them in sync.
-- **Triggers** — `zz` (second `z` press, repeats ignored); the same
-  transition replays in reverse on exit. Independent of the vim engine, so
-  it works in the article, the posts list and every taxonomy page.
+On desktop (768 px and up), `zz` switches between the split and a centred
+reading pane. The shell (`data-home-shell` ) groups four layout regions. The
+header and aside form the rail (`data-home-rail`). The main content and
+footer form the pane (`data-home-pane`). The text column keeps its width.
 
+`window.tokiwaToggleZen()` updates `html.zen` and the tab's `tokiwa.zen`
+session setting. The head script restores the class before paint. The rail
+is inert while hidden. Entering the navigation or focusing the site search
+restores it. Leaving the desktop breakpoint exits Zen Mode. The `za`
+shortcut controls the table of contents independently.
+
+`untransformedBounds()` subtracts the current horizontal translation from
+the rendered box. Both `pinBottomRails()` and `measureZenBounds()` use
+these coordinates, including when a second toggle reverses a slide.
+`--zen-shift` is the difference between the pane centre and the viewport
+centre. The centred desktop shell is at most 98 rem wide, including
+4 rem of padding on each side. The rail and pane share the inner width
+in a 3:7 ratio, with the gutter inside the rail's right padding. At a
+16 px root size, a full-width shell gives the rail 432 px and the pane
+1008 px. Only the shell has a width cap.
+
+`layouts/_default/single.html` places a centred `[data-zen-title]` heading
+above the article. It scrolls with the text and reserves 2.25rem of bottom
+padding before the body. The rail heading stays in the layout while hidden
+so the remaining rail content keeps its position.
+
+### 12.2 Measurement and motion
+
+`assets/article-title.js` captures the heading and article positions before
+the split changes. Once the reading position is restored, a temporary
+heading moves between the measured text centres over 300 ms. Single-line
+titles use one copy. Wrapped titles crossfade between their two natural
+line breaks. Each copy is hidden from assistive technology. If the Zen
+heading is already above the viewport, the rail title fades near its
+original position, keeping the paragraph in view clear.
+
+Near the top, the article and footer move vertically together to make room
+for the heading on entry and reclaim it on exit. Another `zz` reverses the
+running timeline. Resizing, wheel input, leaving the page or pressing a
+key other than `z` removes the temporary copies and shows the final layout.
+
+`window.tokiwaFitContent()` handles initial layout, page swaps, resizes
+and explicit toggles. It measures the direct parent's content box so a
+list indent or quotation reduces the available width. A `WeakMap` caches
+intrinsic sizes. Font loads invalidate the cache. A change inside a table
+or code figure, including asynchronous highlighting, invalidates that
+block. Table images trigger a new measurement on load. Closed details
+are measured when opened. Pending resize and content changes share a
+single animation frame.
+
+Once the article start has scrolled out of view, `readingAnchor()` records
+the row crossing the reading line and the fractional position within it.
+Between tables it uses the bottom edge of the last table above the line.
+`applyFits()` sets the final widths, margins and wrapping rules in one pass.
+`keepReadingPosition()` corrects only the displacement left after browser
+scroll anchoring. When no table supplies an anchor, the article start
+provides the reference point.
+
+Only an explicit toggle enables `html.zen-anim` . The rail, pane and title
+move over 300 ms using `cubic-bezier(.25,.65,.3,1)` . The rail fades over
+220 ms. For visible tables and code blocks that grow, `revealSpread()`
+opens a horizontal clip from the original container edges over 300 ms.
+Narrowing blocks fade in over 160 ms. Their widths stay fixed throughout
+the animation, so cells reflow only at the start. A new toggle cancels
+these effects and replaces the pending 340 ms cleanup. Cleanup refreshes
+visible code scrollbars and the reading position in the table of contents.
+Reduced motion skips these transitions.
+
+### 12.3 Table Fitting
+
+`measureTables()` places hidden copies in a shared, styled measurement
+container. Each pass measures all tables together. The minimum wrapped
+width also supplies the natural column proportions. Two further passes
+measure the width needed for single-line headers and for single-line
+cells throughout.
+
+- A narrow table uses its full single-line width and stays centred
+  (`.tbl-flat`).
+- A wide table uses the available width. Where possible `.tbl-oneline`
+  keeps the headers on one line while body cells wrap.
+- Below the minimum wrapped width, `.tbl-fit` uses fixed layout and the
+  measured proportions. Long identifiers may break inside their cells.
+
+### 12.4 Table Spread
+
+In Zen Mode, a table whose single-line width exceeds its container grows
+toward both sides of the pane (`.tbl-spread`). Its width is capped at the
+distance from the rail's left edge to the pane's right edge in the original
+split (`--tbl-spread-max`). Table Fitting still applies at that width.
+Tables that already fit keep their size.
+
+### 12.5 Code-block Spread
+
+`measureCode()` reads the natural width of the `code` child, including
+the line-number gutter, then adds the padding and borders of `pre.tm-code` .
+The scroll container retains its width throughout measurement. A short figure fills its
+container. An overflowing figure (`.code-spread`) expands in Zen Mode
+up to the same cap as a table. The pre scrolls internally for any
+remaining overflow. The custom thumb tracks the available travel after
+subtracting its own width.

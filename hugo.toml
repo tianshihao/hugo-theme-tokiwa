@@ -1,0 +1,25 @@
+# 挂载主题源码与静态文件，排除各目录的维护说明。assets 由 Hugo 构建时打包。
+[[module.mounts]]
+source = "archetypes"
+target = "archetypes"
+files = ["! **/AGENTS.md"]
+
+[[module.mounts]]
+source = "assets"
+target = "assets"
+files = ["! **/AGENTS.md"]
+
+[[module.mounts]]
+source = "data"
+target = "data"
+files = ["! **/AGENTS.md"]
+
+[[module.mounts]]
+source = "layouts"
+target = "layouts"
+files = ["! **/AGENTS.md"]
+
+[[module.mounts]]
+source = "static"
+target = "static"
+files = ["! **/AGENTS.md"]

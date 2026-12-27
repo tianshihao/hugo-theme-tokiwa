@@ -1,0 +1,716 @@
+@media (min-width: 768px) {
+	body.home-one-screen {
+		height: 100dvh;
+		overflow: hidden;
+	}
+
+	body.home-one-screen .home-one-screen-shell {
+		height: 100dvh;
+		overflow: hidden;
+		align-content: space-between;
+	}
+
+	body.home-one-screen [data-home-main] {
+		min-height: 0;
+		max-height: var(--home-main-room, 100%);
+		overflow: hidden;
+	}
+
+	/* Space summaries between entries only. The last row already has
+	   clearance above the footer. Archive rows keep their own rhythm. */
+	body.home-one-screen [data-home-posts-container]:not([data-home-archive]) {
+		display: flex;
+		flex-direction: column;
+		row-gap: var(--home-row-gap, 2rem);
+	}
+
+	body.home-one-screen [data-home-post-item] {
+		flex: none;
+		min-width: 0;
+	}
+
+	body.home-one-screen [data-home-post-item] > .pb-8 {
+		padding-bottom: 0;
+	}
+
+	body.home-one-screen [data-home-aside],
+	body.home-one-screen [data-home-footer] {
+		align-self: end;
+	}
+
+	/* the aside is position:sticky with bottom: var(--aside-gap) on every
+	   page (that is what pins it while scrolling). On a one-screen page
+	   there is NO scroll, and when the content is short (e.g. about) the
+	   sticky bottom offset still applies and lifts the aside 34px above
+	   where it should be. The flex layout already pins it (align-self:end
+	   + the shell's bottom padding), so drop the sticky bottom here — it
+	   keeps the aside at the exact same spot on home, posts and about. */
+	body.home-one-screen aside[data-home-aside] {
+		bottom: auto !important;
+	}
+
+	/* the pager layout rules moved OUT of this media query — they must
+	   apply at any width where the pager is shown (see below) */
+
+	body.home-one-screen [data-home-post-title] a {
+		display: inline-block;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		vertical-align: bottom;
+	}
+
+	body.home-one-screen [data-home-post-desc] {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	body.home-one-screen a[data-home-archive-title] {
+		display: inline-block;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		vertical-align: bottom;
+	}
+
+	body.home-one-screen [data-home-row-break] {
+		display: block;
+		width: 100%;
+		height: 0;
+	}
+}
+
+/* the home-pager's horizontal layout — OUTSIDE the @media above so it
+   applies at any width where the pager is shown. (The one-screen pages
+   hide the pager below the desktop breakpoint via JS, but if it ever
+   shows in a narrow view the page numbers must stay horizontal — the
+   default ul/li would otherwise stack vertically.) */
+body.home-one-screen [data-home-pager] {
+	display: grid;
+	grid-template-columns: 2rem 2rem minmax(0, 1fr) 2rem 2rem;
+	align-items: center;
+	column-gap: 0.5rem;
+	font-family: serif;
+}
+body.home-one-screen [data-home-pager].hidden {
+	display: none;
+}
+[data-home-pager] a:focus-visible {
+	outline: 2px solid var(--eucalyptus-600);
+	outline-offset: 3px;
+}
+[data-home-pager] a[aria-disabled="true"] {
+	cursor: default;
+}
+[data-home-pager] .page-item.active a[aria-current="page"] {
+	color: var(--medium-red-violet-600);
+	text-decoration: underline;
+	text-underline-offset: 0.25em;
+}
+[data-home-page-status] {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+body.home-one-screen [data-home-pager] > li {
+	list-style: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+body.home-one-screen [data-home-pager] svg {
+	bottom: auto;
+}
+body.home-one-screen [data-home-pages-wrap] {
+	display: flex;
+	justify-content: center;
+}
+body.home-one-screen [data-home-pages] {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 1.25rem;
+	white-space: nowrap;
+}
+body.home-one-screen [data-home-pages] > li {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	line-height: 1;
+}
+body.home-one-screen [data-home-pages] > li.page-item.disabled {
+	color: var(--eucalyptus-600);
+	transform: translateY(-0.25em);
+}
+
+.home-fit-hidden {
+	display: none !important;
+}
+
+/* vim j/k list navigation cursor. Drawn as an overlay (::before,
+   z-index:-1 so it sits behind the text). The rows keep their original
+   flush layout when vim navigation is active — no horizontal inset, so
+   the content never shifts toward the middle. */
+[data-home-post-item].vim-active {
+	position: relative;
+	z-index: 0;
+}
+[data-home-post-item].vim-active::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: var(--hl-top, 2px);
+	bottom: var(--hl-bottom, 4px);
+	left: 0;
+	right: 0;
+	background: var(--highlight-soft);
+	border-radius: 8px;
+	pointer-events: none;
+}
+
+/* A paint-only selection preserves text wrapping, native markers and copying.
+   Opaque code, images and table cells also need a visible outer edge. */
+[data-object-navigation] > .vim-active:not([data-moving-cursor]) {
+	background-color: var(--highlight-soft);
+	border-radius: 8px;
+	box-shadow: 0 0 0 5px var(--highlight-soft);
+}
+[data-object-navigation] > :is(table, figure, pre, details).vim-active:not([data-moving-cursor]) {
+	outline: 2px solid var(--eucalyptus-300);
+	outline-offset: 3px;
+}
+
+/* taxonomy card selection (tags / categories / series): same overlay card
+   style as the list rows, wrapping the card's tag label + preview titles. */
+.waterfall .pin.vim-active,
+[data-taxonomy-cards] > section.vim-active {
+	position: relative;
+	z-index: 0;
+}
+.waterfall .pin.vim-active::before,
+[data-taxonomy-cards] > section.vim-active::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: var(--hl-top, 2px);
+	bottom: var(--hl-bottom, 4px);
+	left: 0;
+	right: 0;
+	background: var(--highlight-soft);
+	border-radius: 8px;
+	pointer-events: none;
+}
+/* the card itself is highlighted by the ::before box above, and the
+   selected card's TAG LABEL carries a teal pill (its second-layer
+   highlight) while the cursor is on the card. After l descends into the
+   card that pill is dropped and the label's font turns purple-red (see
+   .preview-open below) — the label goes from "selected pill" to "open
+   parent". The preview TITLE inside the card keeps a teal pill while
+   the cursor is on it. */
+.waterfall .pin.vim-active [data-home-tag-name] a,
+[data-taxonomy-cards] > section.vim-active [data-home-tag-name] a {
+	background-color: var(--highlight);
+	border-radius: 3px;
+}
+.tag-card-titles a.vim-active {
+	background-color: var(--highlight);
+	border-radius: 3px;
+}
+/* the site navigation link currently focused (after h enters the nav).
+   The home title link ([data-site-title], the first nav item) lives in
+   the h1, outside [data-site-nav], so it needs its own selector. */
+body.vim-nav [data-site-nav] a.vim-active,
+body.vim-nav [data-site-title].vim-active {
+	background-color: var(--highlight);
+	border-radius: 3px;
+	color: var(--eucalyptus-600);
+}
+
+/* Only l to the NEXT layer turns the PREVIOUS layer's font purple-red
+   (the same medium-red-violet as the nav's current page) — a "you came
+   from here" indicator. In the card it also drops the label's teal pill
+   (background transparent) so the label reads as the open parent by its
+   purple font alone. The cursor's own font never changes while j/k. */
+.waterfall .pin.preview-open [data-home-tag-name] a,
+[data-taxonomy-cards] > section.preview-open [data-home-tag-name] a {
+	background-color: transparent;
+	color: var(--medium-red-violet-600); /* medium-red-violet-600 */
+	--tag-underline: var(--medium-red-violet-600);
+}
+
+/* vim mode remembers its state even while the mouse is used: the mouse is
+   a fully independent input (hover / click work normally), so links are
+   never pointer-blocked here — a cursor can hover over a link and show
+   its sweep/color next to the vim-active highlight. */
+
+/* Fixed-chrome header: on EVERY page — home / posts / term / about /
+   404, the scrolling overviews (tags / categories / series) and the
+   article pages — the header's sticky top equals its natural position
+   (--chrome-top), so it never moves while scrolling and the site title
+   ("笔记本子") always sits at the exact same spot and size. --chrome-top
+   also drives the shell's top padding, so the natural spot IS that
+   offset. */
+:root {
+	/* the header's gap from the viewport top equals the aside's gap from
+	   the bottom (--aside-gap), so the top and bottom chrome are exactly
+	   symmetric — one value drives both */
+	--chrome-top: var(--aside-gap);
+}
+@media (min-width: 768px) {
+	/* the shell's top padding is the header's natural resting spot —
+	   applied to every page, articles included */
+	[data-home-shell] {
+		padding-top: var(--chrome-top);
+	}
+	/* scrolling pages (tags / categories / series / articles): sticky
+	   top = the natural spot, so the header never moves while scrolling.
+	   Sticky lives on the <header> element itself — NOT the inner div —
+	   so its containing block is the whole shell (which runs to the
+	   document bottom), not the line-height-stretched <header> box that
+	   would clamp the sticky and push the header up at maximum scroll.
+	   The <header> aligns to the line start so it stays content-high
+	   instead of stretching to the article's height. */
+	body:not(.home-one-screen) [data-home-shell] > header {
+		position: sticky;
+		top: var(--chrome-top);
+		align-self: flex-start;
+	}
+	/* one-screen pages (home / posts / term / about / 404) never scroll,
+	   so the header is plain static — it sits at --chrome-top and never
+	   moves either */
+	body.home-one-screen [data-home-shell] > header > div {
+		position: static;
+	}
+}
+
+/* Cap the pair together so the split, footer and Zen bounds share one geometry. */
+@media (min-width: 768px) {
+	[data-home-shell] {
+		--rail-width: 30%;
+		max-width: 98rem;
+		margin-inline: auto;
+		justify-content: center;
+	}
+	[data-home-shell] > [data-home-rail] {
+		min-width: 0;
+		width: var(--rail-width);
+		padding-right: clamp(1.5rem, 6vw - 3rem, 4rem);
+	}
+	[data-home-shell] > [data-home-pane] {
+		min-width: 0;
+		width: calc(100% - var(--rail-width));
+	}
+	header[data-home-rail] > div {
+		max-width: 100%;
+		overflow-wrap: anywhere;
+	}
+	.toc-row { flex-wrap: wrap; }
+	.toc-row > time { white-space: nowrap; }
+	/* Long article headings and menus must both stay clear of the aside. */
+	header[data-home-rail] {
+		align-self: flex-start;
+		max-height: calc(100dvh - var(--chrome-top) - var(--aside-gap)
+			- var(--home-aside-height, 6rem) - 12px);
+		overflow: auto;
+		scrollbar-width: thin;
+	}
+}
+
+/* Use some of the menu's leading before resorting to a scrollbar.
+   Keep the title, input and menu text at their normal font sizes. */
+@media (min-width: 768px) and (max-height: 440px) {
+	body:not(.is-article) header[data-home-rail] > div > .pb-4 {
+		padding-bottom: .5rem;
+	}
+	[data-site-nav] > li {
+		line-height: clamp(1.375rem, 20dvh - 3.375rem, 2rem);
+	}
+}
+
+/* Only an explicit toggle starts a transition. The pane stays centred
+   on the measured layout, including when an in-flight slide reverses. */
+@media (min-width: 768px) {
+	html.zen-anim [data-home-shell] > [data-home-rail],
+	html.zen-anim [data-home-shell] > [data-home-pane] {
+		will-change: transform;
+		transition: transform .3s var(--motion-zen, cubic-bezier(.25, .65, .3, 1)),
+			opacity .22s var(--motion-rail, ease);
+	}
+	html.zen [data-home-shell] > [data-home-rail] {
+		transform: translateX(calc(-100% - 4rem));
+		opacity: 0;
+		pointer-events: none;
+	}
+	html.zen [data-home-shell] > [data-home-pane] {
+		transform: translateX(calc(-1 * var(--zen-shift, 0px)));
+	}
+	/* Keep the same centre while expanding AND contracting. The
+	   pre-transform boxes may otherwise create a page scrollbar. */
+	html:is(.zen, .zen-anim) [data-home-shell] {
+		overflow-x: clip;
+	}
+}
+
+/* Article pages: the site title (h1) is now the same size as every other
+   page, so the article title — the page's identity — steps one Tailwind
+   size above h1 to keep it the dominant heading. */
+body.is-article .article-title {
+	text-wrap: balance;
+	overflow-wrap: anywhere;
+	font-size: 2.25rem;  /* text-4xl — one step above h1's mobile 1.875rem */
+	line-height: 2.75rem;
+}
+@media (min-width: 1024px) {
+	body.is-article .article-title {
+		font-size: 3rem;  /* text-5xl — one step above h1's lg 2.25rem */
+		line-height: 3.5rem;
+	}
+}
+
+/* Only one heading is exposed. Keep the rail's footprint while it slides away.
+   The Zen heading scrolls with the article, never over the reading line. */
+[data-zen-title] {
+	display: none;
+	text-align: center;
+	padding-bottom: 2.25rem;
+}
+@media (min-width: 768px) {
+	/* Both endpoints are measurable before a toggle. In split mode the
+	   article keeps its original flow, with no space reserved for the title. */
+	.is-article [data-home-main] { position: relative; }
+	[data-zen-title] {
+		display: block;
+		position: absolute;
+		inset: .5rem 0 auto;
+		visibility: hidden;
+	}
+	html.zen [data-zen-title] { position: static; visibility: visible; }
+	html.zen header .article-title { visibility: hidden; }
+}
+html.title-moving [data-home-shell] .article-title { opacity: 0; }
+.title-flight {
+	position: fixed;
+	z-index: 60;
+	pointer-events: none;
+	user-select: none;
+	margin: 0;
+	padding: 0;
+}
+
+/* Article pages show the title in the header, so the body's markdown
+   level-1 heading (# -> <h1>) is hidden. The markdown files are shared
+   with other sites and keep their own h1 — only this rendering drops
+   it. Sections also written with `#` are h1 as well and are hidden too
+   (per request). The markdown files themselves are never modified. */
+body.is-article .c-rich-text h1 {
+	display: none;
+}
+
+/* Newspaper-style justified body text: paragraphs are flush on both
+   edges (CJK uses inter-ideograph spacing), and the last line of each
+   paragraph stays left-aligned so it isn't stretched. Long URLs / code
+   tokens wrap instead of overflowing, and English words hyphenate to
+   keep inter-word gaps small (hyphenation needs lang="en" on the
+   article container — set in single.html — for Chrome to enable it).
+   overflow-wrap: anywhere lets a URL/word break at ANY character so a
+   justified line never stretches a single space into a big hole
+   (Safari in particular treats long URLs as unbreakable, which causes
+   exactly that gap); word-break: break-word is the legacy alias for
+   older Safari.
+   Scoped to <p> only — headings, lists and code blocks keep their own
+   alignment. */
+.c-rich-text p {
+	text-align: justify;
+	text-justify: inter-ideograph;
+	text-align-last: left;
+	overflow-wrap: anywhere; /* URLs/links may break at any char — tight justify */
+	word-break: break-word;  /* legacy alias, same effect in old Safari */
+	hyphens: auto;           /* English words hyphenate (reduces gaps) */
+	-webkit-hyphens: auto;   /* older Safari */
+}
+/* Inline identifiers in tight lists have no wrapping paragraph. */
+.c-rich-text li > code {
+	overflow-wrap: anywhere;
+}
+/* text-align-last is inherited, so the p's `left` would leak into KaTeX
+   display math (a single-line block — for it, text-align-last wins over
+   KaTeX's own text-align: center) and push formulas to the left. Reset
+   it so display formulas centre again. */
+.c-rich-text .katex-display {
+	text-align-last: center;
+	/* Keep a long display equation from widening the page and
+	   adding/removing a viewport scrollbar during a zen toggle. */
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+.c-rich-text .katex-display > .katex {
+	min-width: max-content;
+}
+
+/* Markdown images + captions: every image in the article body is centered
+   (block + auto horizontal margins — applies to all .c-rich-text img,
+   whether or not site-scripts wrapped it in figure.c-figure), and the
+   alt-text caption under it is centered too. Color: eucalyptus-400
+   (var(--eucalyptus-400)), the theme's teal at its label/divider weight (next to the
+   var(--eucalyptus-300) divider lines and the year/tag labels), so the caption reads
+   as a figure label, not content. The figure inherits the
+   c-rich-text > * + * 1.5rem rhythm — no extra margin set (Tailwind
+   preflight already zeroes <figure>). */
+/* Preserve the media's own luminance range. Keep text and UI at reference white. */
+@media (dynamic-range: high) {
+	.c-rich-text :is(img, video) { dynamic-range-limit: no-limit; }
+}
+.c-rich-text picture { display: block; }
+.c-rich-text img {
+	display: block;
+	margin-left: auto;
+	margin-right: auto;
+}
+/* Table Fitting (the narrow/wide two forms) — body tables in normal
+   mode: a table may never be wider than the pane, never scroll and
+   never slide. Every table flattens — shows its content on as few
+   lines as the space allows. A table whose no-wrap width fits the
+   pane (a narrow table) is sized to that width, every cell on one
+   line (.tbl-flat) — it is never compressed. A table whose content
+   wants more room (a wide table) is flattened to the pane's full
+   width so cells wrap as little as the space allows; if even wrapped
+   content can't shrink into the pane (min-content > pane), auto
+   layout is impossible and table-layout:fixed is the only way — the
+   .tbl-fit class pins its edges flush with main's left/right lines.
+   Both are centred like an image (margin auto below). */
+.c-rich-text table {
+	margin-left: auto;
+	margin-right: auto;
+}
+/* one-line headers: the JS applies this to a wide table whose chosen
+   width can afford the headers — they stay on one line, body cells
+   wrap only where the width forces them to */
+.c-rich-text table.tbl-oneline th {
+	white-space: nowrap;
+}
+/* full flatten: the JS applies this to a table whose no-wrap width
+   fits the pane — the table is sized to that width, so every cell
+   (th AND td) sits on one line; all content is shown, never
+   compressed (and never spread in zen) */
+.c-rich-text table.tbl-flat th,
+.c-rich-text table.tbl-flat td {
+	white-space: nowrap;
+}
+/* over-wide form: only for a table whose wrapped content still can't
+   fit the pane — fixed layout is the only way below min-content;
+   columns keep their natural proportions */
+.c-rich-text table.tbl-fit {
+	table-layout: fixed; /* compressed to the pane */
+	border-collapse: separate;
+	border-spacing: 0;
+	width: 100%;
+}
+/* Width and wrapping settle together. The reveal only clips the painted box. */
+.c-rich-text table.tbl-fit :is(th, td) {
+	overflow-wrap: break-word;
+}
+.c-rich-text table.tbl-fit code {
+	white-space: pre-wrap;
+}
+.c-rich-text figure.c-figure > figcaption {
+	font-family: "Source Han Serif SC", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+	font-size: 0.8125rem;
+	line-height: 1.6;
+	color: var(--eucalyptus-400); /* eucalyptus-400 */
+	text-align: center;
+	margin-top: 0.5rem;
+}
+
+/* Article list bullets + numbers: replace the compiled scss's default
+   black markers (list-style-position: inside — ugly, drifts off the
+   text) with the theme's soft teal dot (ul) / teal counter (ol).
+   Design rule — top-level lists are NOT indented: the markers' LEFT
+   edges sit ON the body's left line (box padding 0, marker left: 0),
+   hugging the same line as every paragraph; the text hangs right of
+   the marker in the shared --list-gutter, and every line is justified
+   (both sides aligned). The gutter is the smallest indent that clears
+   the widest marker ("10." ≈ 22px) so nothing overlaps or protrudes. */
+.c-rich-text ul,
+.c-rich-text ol {
+	list-style: none;
+	padding-left: 0; /* top-level box boundary = the body's left line */
+}
+.c-rich-text ul > li {
+	position: relative;
+	/* text hangs at dot + the same gap the ol numbers get, so the ul
+	   dot↔text gap EQUALS the ol number↔text gap */
+	padding-left: calc(var(--list-symbol-size) + var(--list-gap));
+	text-align: justify; /* knife-cut right edge, like paragraphs */
+}
+.c-rich-text ul > li::before {
+	content: "";
+	position: absolute;
+	left: 0;        /* dot's left edge on the column line */
+	top: 0.65em;   /* sit the dot on the text's optical centre: 0.6em reads a
+	                 touch high, 0.7em reads low; 0.65em splits the two */
+	width: var(--list-symbol-size);
+	height: var(--list-symbol-size);
+	border-radius: 50%;
+	background: var(--eucalyptus-400); /* eucalyptus-400, the theme's teal */
+}
+.c-rich-text ol {
+	counter-reset: tokiwa-ol;
+}
+.c-rich-text ol > li {
+	position: relative;
+	/* base indent = --list-gutter (1-digit); a ≥10-item list gets a wider
+	   --ol-indent from site-scripts so the gap stays constant */
+	padding-left: var(--ol-indent, var(--list-gutter));
+	text-align: justify; /* knife-cut right edge, like paragraphs */
+	counter-increment: tokiwa-ol;
+}
+.c-rich-text ol > li::before {
+	content: counter(tokiwa-ol) ".";
+	position: absolute;
+	left: 0;        /* number's left edge on the column line */
+	top: 0;
+	white-space: nowrap; /* keep "99." on one line */
+	color: var(--eucalyptus-400); /* eucalyptus-400, same teal as the dot */
+	font-weight: 600;
+}
+/* Hugo's markdown footnotes use the SAME numbering as the article's
+   ordered lists — the theme's teal counter (::before "N."), no browser
+   markers. app.css's .footnotes ol { list-style-type: decimal }
+   out-specifies baseof's list-style:none and would add a second set of
+   numbers on top of the counter, so kill the decimal here; everything
+   else (counter, ::before, hanging indent) comes from the generic
+   article ol rules. */
+.c-rich-text .footnotes ol {
+	list-style-type: none; /* only the theme's teal counter shows */
+}
+
+/* Blockquotes sit flush with the body text — the compiled scss insets
+   them with ml-8 + pl-3 + pr-6 (left margin/padding + right padding).
+   Remove the indentation so the quote spans the same column as the body;
+   the thin left border stays as the only quote marker, with a clear gap
+   between the line and the text to keep the quote reading as a quote. */
+.c-rich-text blockquote {
+	margin-left: 0;
+	margin-right: 0;
+	padding-left: 1rem;
+	padding-right: 0;
+}
+/* Quote paragraphs justify by word spacing only. The body uses
+   text-justify: inter-ideograph (legacy name for inter-character), which
+   spreads the extra space BETWEEN CJK ideographs — in a quote whose line
+   has just a few CJK chars plus a long URL, that visibly stretches the
+   原文地址 spacing (Safari honours the legacy value; Chrome ignores it,
+   which is why it only shows on Safari). inter-word keeps the flush
+   right edge but never widens CJK character gaps. */
+.c-rich-text blockquote p {
+	text-justify: inter-word;
+}
+
+/* Code blocks read smaller than the 16px body text — 12px, denser and
+   secondary. The code block's line-height is tightened to match, so the
+   small glyphs don't float in oversized line boxes. The pre sets its own
+   size and the inner <code> inherits it (a bare em on both would shrink
+   twice); inline code outside <pre> matches at 12px too (same as the
+   blocks, and TextMate-highlighted by tm-highlight). */
+.c-rich-text pre {
+	font-size: 12px;
+	line-height: 1.6; /* 19.2px line boxes */
+}
+.c-rich-text :not(pre) > code {
+	font-size: 12px; /* inline code in paragraphs / lists / tables */
+	vertical-align: middle; /* sit centred in the line, not sunk on the baseline */
+}
+/* Headings keep their own larger, heading-proportional inline code (the
+   12px body size would look dwarfed next to a big heading) */
+.c-rich-text h1 > code,
+.c-rich-text h2 > code,
+.c-rich-text h3 > code,
+.c-rich-text h4 > code,
+.c-rich-text h5 > code,
+.c-rich-text h6 > code {
+	font-size: 0.875em;
+	vertical-align: middle;
+}
+
+/* The aside's RSS icon copies the feed to the clipboard on click (it is
+   not a link, so it needs a button affordance + resets). A brief colour
+   flash shows success (teal) / failure (red) — same family as the
+   theme's social icons. */
+[data-rss-copy] {
+	cursor: pointer;
+	background: none;
+	border: none;
+	padding: 0;
+	position: relative; /* anchor for the "Copied!" toast */
+}
+[data-rss-copy].rss-copied {
+	color: var(--eucalyptus-600); /* eucalyptus-600 — copied */
+}
+[data-rss-copy].rss-error {
+	color: var(--red-600); /* red-600 — failed */
+}
+
+/* the "Copied!" burst: a label anchored to the icon's top-right that
+   pops in suddenly, rises a little, then explodes into particles. These
+   are just its base styles + the particle dot — the motion is animated
+   by JS (site-scripts' rssToast). */
+.rss-toast {
+	position: absolute;
+	top: -12px;
+	right: -6px;
+	pointer-events: none;
+	z-index: 30;
+	font-family: serif;
+	font-size: 0.75rem;
+	line-height: 1;
+	color: var(--eucalyptus-600);
+	white-space: nowrap;
+	will-change: transform, opacity;
+}
+.rss-particle {
+	position: fixed;
+	width: 4px;
+	height: 4px;
+	margin: -2px 0 0 -2px;
+	border-radius: 50%;
+	background: var(--eucalyptus-600);
+	pointer-events: none;
+	z-index: 60;
+	will-change: transform, opacity;
+}
+
+[data-home-shell] { --nav-hover-time: 100ms; }
+@media (prefers-reduced-motion: reduce) {
+	[data-home-shell] { --nav-hover-time: 0ms; }
+}
+[data-home-shell] :is([data-site-nav] > li > a, [data-site-title], [data-home-post-item] a,
+	[data-taxonomy-cards] a, [data-home-pager] a, [data-article-back],
+	[data-article-prev], [data-article-next]) {
+	transition: background-size var(--nav-hover-time) var(--motion-hover, ease-out),
+		color var(--nav-hover-time) var(--motion-hover, ease-out);
+}
+
+/* A single moving tint replaces the destination background during a move.
+   The text, link hit areas and card's own tag label keep their positions. */
+[data-home-shell] [data-moving-cursor].vim-active::before,
+[data-home-shell] a[data-moving-cursor].vim-active {
+	background-color: transparent !important;
+}
+.tokiwa-cursor-slide {
+	position: fixed;
+	z-index: 10;
+	pointer-events: none;
+	transform-origin: top left;
+	border-radius: 8px;
+	background-color: var(--highlight-soft);
+}
+.tokiwa-cursor-slide.is-link {
+	border-radius: 3px;
+	background-color: var(--highlight);
+}
