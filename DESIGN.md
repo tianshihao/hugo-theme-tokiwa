@@ -446,9 +446,14 @@ home list, Posts archive, term lists and 404 page omit their Markdown bodies.
   pixel sizes. A viewBox alone supplies no intrinsic pixel dimensions.
   For local PNGs wider than 768 px, the hook can generate `srcset`
   candidates at 768, 1536 and 2304 px, stopping at the original width.
-  The original URL stays in `src` . On desktop, `sizes` follows the pane's
-  70% share of the inner shell up to 63 rem. Explicit dimensions, inline
-  styles, `srcset` or `sizes` suppress automatic candidate generation.
+  The original URL stays in `src` . For bundled images, `params.density`
+  sets the number of source pixels per CSS pixel, defaulting to one.
+  Keep candidate descriptors in actual file pixels. Limit displayed width
+  to the logical image width, the available column and the width implied
+  by 75% of the viewport height. Use the same bounds in `sizes` for
+  selection before layout. The desktop pane occupies 70% of the inner
+  shell up to 63 rem. Explicit dimensions, inline styles, `srcset` or
+  `sizes` suppress automatic candidate generation.
   Preserve high-bit-depth PNGs and files marked for HDR, color profiles,
   gain maps or animation. Use `?hdr=true` to explicitly retain original bytes.
 - The `hdr` shortcode gives a single `picture` two sources. The browser

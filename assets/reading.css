@@ -472,6 +472,11 @@ body.is-article .c-rich-text h1 {
 	margin-left: auto;
 	margin-right: auto;
 }
+/* Hugo converts the 75vh reading limit to width using the source aspect
+   ratio. Keep the logical width as a ceiling, even before a lazy image loads. */
+@media screen {
+	.c-rich-text img { max-width: min(100%, var(--image-fit, 100%)); }
+}
 /* Table Fitting (the narrow/wide two forms) — body tables in normal
    mode: a table may never be wider than the pane, never scroll and
    never slide. Every table flattens — shows its content on as few

@@ -11,6 +11,9 @@
 占 30%，右栏占 70%。调整比例时同步检查 `layouts/_default/_markup/render-image.html`
 中的 `sizes` 、页脚对齐和专注模式下的展开上限。
 
+正文插图用 `max-width` 同时限制正文宽度和模板传入的 `--image-fit` 。保留图片自身的
+逻辑宽度、`height: auto` 和水平居中。窗口尺寸变化时由 CSS 重新计算，无需滚动监听。
+
 ## 2. 交互与动画
 
 - `frame-clock.js` 只在交互期间采样 `requestAnimationFrame()` 间隔，按持续可用的
