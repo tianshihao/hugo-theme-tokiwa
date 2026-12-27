@@ -15,22 +15,73 @@ const vm = require('node:vm');
 const assets = path.join(__dirname, '..', 'assets');
 // ---------------------------------------------------------------------------
 
+function checkSiteJump(api, highlights) {
+  const tag = (tagName, ...children) => {
+    const element = {
+      tagName, nodeType: 1, matches: () => false, closest: () => null,
+      classList: { contains: () => false }
+    };
+    element.childNodes = children.map(value => {
+      const child = typeof value === 'string' ? { nodeType: 3, data: value } : value;
+      child.parentElement = element;
+      return child;
+    });
+    element.firstElementChild = element.childNodes[0];
+    return element;
+  };
+  const top = tag('SUMMARY', '自测');
+  const answer = tag('P', '在 CUDA', tag('CODE', ' C++'), ' 中');
+  const details = tag('DETAILS', top, tag('DIV', answer));
+  const tail = tag('P', '在 cuda   C++ 中');
+  const article = tag('DIV', details, tail);
+  const visited = [];
+  const find = api.controller(article, { margin: 0, paintLimit: 320 }, () => {},
+    node => visited.push(node.parentElement));
+  assert.equal(api.indexText(article).length, 2);
+  assert.equal(find.jump('no match'), false);
+  assert.equal(find.jump('自测'), true);
+  assert.ok(!details.open);
+  assert.equal(find.jump('在cuda C++中'), true);
+  assert.equal(details.open, true);
+  assert.equal(highlights.get('tk-hits').size, 2);
+  assert.equal(visited.at(-1), answer);
+  find.handle({ key: 'n' });
+  assert.equal(visited.at(-1), tail);
+  find.handle({ key: 'N' });
+  assert.equal(visited.at(-1), answer);
+  find.handle({ key: 'Escape' });
+  assert.equal(highlights.size, 0);
+}
+
 function main(root = assets) {
   const source = fs.readFileSync(path.join(root, 'reading-find.js'), 'utf8');
   const { pages } = JSON.parse(fs.readFileSync(path.join(root, 'cjk-initials.json')));
   const entry = source.lastIndexOf('\n\tmain();');
   assert.ok(entry > 0);
-  const code = source.slice(0, entry) + '\nreturn { matches, toRange, firstIndex };\n})();';
+  const exports = 'matches, toRange, firstIndex, indexText, controller';
+  const code = source.slice(0, entry) + '\nreturn { ' + exports + ' };\n})();';
+  const highlights = new Map();
+  const Highlight = class extends Set {
+    constructor(...ranges) { super(ranges); }
+  };
   const api = vm.runInNewContext(code, {
+    Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
+    MutationObserver: class { observe() {} disconnect() {} },
+    innerHeight: 720,
+    Highlight,
     document: {
       createRange: () => ({
-        setStart(node, offset) { this.start = [node, offset]; },
+        setStart(node, offset) { this.startContainer = node; this.start = [node, offset]; },
         setEnd(node, offset) { this.end = [node, offset]; },
         getBoundingClientRect() { return { top: this.start[1] * 20 }; }
       })
     },
-    window: { scrollY: 0 }
+    window: {
+      scrollY: 0, Highlight, CSS: { highlights }, addEventListener() {},
+      tokiwaFrames: { stopScroll() {} }
+    }
   });
+  checkSiteJump(api, highlights);
   const row = text => ({ text, spans: [{ node: 'a', offset: 0 }] });
   const search = (text, query, motion = false) =>
     api.matches([row(text)], query, motion, pages);

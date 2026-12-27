@@ -1,5 +1,17 @@
-{{- $.Scratch.Add "index" slice -}}
+{{- $pages := slice -}}
+{{- $labels := `<\w+ [^>]*class="(tm-lang|tm-copy|tk-note-num)"[^>]*>[^<]*</\w+>` -}}
 {{- range .Site.RegularPages -}}
-    {{- $.Scratch.Add "index" (dict "title" .Title "tags" .Params.tags "categories" .Params.categories "contents" .Plain "permalink" .RelPermalink "date" .Date "section" .Section) -}}
+  {{- $body := .Content | replaceRE $labels " " | plainify | htmlUnescape -}}
+  {{- $pages = $pages | append (dict
+    "title" .Title
+    "description" .Description
+    "tags" .Params.tags
+    "categories" .Params.categories
+    "series" .Params.series
+    "contents" (replaceRE `\s+` " " $body)
+    "permalink" .RelPermalink
+    "date" .Date
+    "section" .Section
+  ) -}}
 {{- end -}}
-{{- $.Scratch.Get "index" | jsonify -}}
+{{- $pages | jsonify -}}

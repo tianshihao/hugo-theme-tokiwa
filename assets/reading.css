@@ -293,6 +293,7 @@ body.vim-nav [data-site-title].vim-active {
 @media (min-width: 768px) {
 	[data-home-shell] {
 		--rail-width: 30%;
+		--pane-gap: clamp(1.5rem, 6vw - 3rem, 4rem);
 		max-width: 98rem;
 		margin-inline: auto;
 		justify-content: center;
@@ -300,7 +301,7 @@ body.vim-nav [data-site-title].vim-active {
 	[data-home-shell] > [data-home-rail] {
 		min-width: 0;
 		width: var(--rail-width);
-		padding-right: clamp(1.5rem, 6vw - 3rem, 4rem);
+		padding-right: var(--pane-gap);
 	}
 	[data-home-shell] > [data-home-pane] {
 		min-width: 0;

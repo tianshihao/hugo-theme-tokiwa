@@ -19,8 +19,10 @@
   {{- range slice "article-title" "image-focus" "reading-find" "reading-position" "annotations" -}}
     {{- $js = $js | append (resources.Get (printf "%s.js" .)) -}}
   {{- end -}}
-{{- else if .Site.Params.fuse -}}
+{{- end -}}
+{{- if .Site.Params.fuse -}}
   {{- $parts = $parts | append (resources.Get "site-search.css") -}}
+  {{- $js = $js | append (resources.Get "site-search.js") -}}
 {{- end -}}
 {{- $cssPath := printf "tokiwa/%s-reading.css" $name -}}
 {{- $reading := $parts | resources.Concat $cssPath | minify | fingerprint -}}

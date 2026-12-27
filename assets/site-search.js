@@ -1,24 +1,17 @@
 /*
  * NAME
- *   fastsearch.js
+ *   site-search.js
  * DESCRIPTION
- *   Search the Hugo index with Fuse.js on first use.
+ *   Query full article text in the Hugo JSON index, loading it only on first use.
  * USAGE
- *   Load after fuse.min.js. Route / to tokiwaSearch.handle(event) to open site search.
+ *   Bundle before site-scripts.js. Route / to tokiwaSearch.handle(event).
  */
 (function () {
   // ---------------------------------------------------------------------------
   const config = {
-    indexPath: '/index.json',
-    candidateCount: 6,
-    options: {
-      shouldSort: true,
-      location: 0,
-      distance: 100,
-      threshold: 0.4,
-      minMatchCharLength: 2,
-      keys: ['permalink', 'title', 'tags', 'contents']
-    }
+    indexPath: document.currentScript?.dataset.searchIndex || '/index.json',
+    context: 12,
+    length: 100
   };
   // ---------------------------------------------------------------------------
 
@@ -34,7 +27,8 @@
   function createPanel(close) {
     const root = element('div', 'tk-find tk-site-search');
     const input = element('input');
-    const hint = element('span', 'tk-site-hint');
+    const count = element('span', 'tk-find-count');
+    count.setAttribute('role', 'status');
     const cancel = element('button', 'tk-find-action', '×');
     const list = element('ul', 'tk-site-results');
     root.setAttribute('role', 'search');
@@ -45,7 +39,7 @@
     cancel.addEventListener('click', () => close(true));
     list.id = 'tk-site-results';
     list.setAttribute('role', 'listbox');
-    input.placeholder = zh ? '搜索全站' : 'Search site';
+    input.placeholder = zh ? '全文搜索' : 'Search all articles';
     input.autocomplete = 'off';
     input.spellcheck = false;
     input.setAttribute('aria-label', input.placeholder);
@@ -53,14 +47,70 @@
     input.setAttribute('aria-autocomplete', 'list');
     input.setAttribute('aria-controls', list.id);
     input.setAttribute('aria-expanded', 'false');
-    root.append(element('span', 'tk-find-prefix', '/'), input, hint, cancel, list);
-    return { root, input, list, hint, previous: document.activeElement };
+    root.append(element('span', 'tk-find-prefix', '/'), input, count, cancel, list);
+    return { root, input, list, count, close, previous: document.activeElement };
   }
 
-  function excerpt(item, query) {
-    const text = item.contents || item.permalink;
-    const start = Math.max(0, text.indexOf(query) - 16);
-    return (start ? '…' : '') + text.slice(start, start + 120).replace(/\s+/g, ' ');
+  function buildIndex(data) {
+    const pages = new Map();
+    for (const item of data) {
+      if (!item.permalink || pages.has(item.permalink)) { continue; }
+      const meta = [item.description, item.tags, item.categories, item.series, item.permalink]
+        .flat().filter(Boolean).join(' · ');
+      pages.set(item.permalink, {
+        item, meta, title: item.title.toLowerCase(), body: item.contents.toLowerCase(),
+        fields: meta.toLowerCase()
+      });
+    }
+    return [...pages.values()];
+  }
+
+  function findText(text, phrase, words) {
+    const at = text.indexOf(phrase);
+    if (at >= 0) { return { at, term: phrase }; }
+    if (words.length === 1) { return null; }
+    for (const term of words) {
+      const start = text.indexOf(term);
+      if (start >= 0) { return { at: start, term }; }
+    }
+    return null;
+  }
+
+  function search(index, query) {
+    const phrase = query.trim().replace(/\s+/g, ' ').toLowerCase();
+    if (!phrase) { return []; }
+    const words = [...new Set(phrase.split(' '))];
+    const matches = [];
+    for (const { item, meta, title, body, fields } of index) {
+      if (!words.every(w => title.includes(w) || body.includes(w) || fields.includes(w))) {
+        continue;
+      }
+      const heading = findText(title, phrase, words);
+      const hit = findText(body, phrase, words);
+      const extra = !hit && findText(fields, phrase, words);
+      const rank = title === phrase ? 0 : heading?.term === phrase ? 1 : heading ? 2
+        : hit?.term === phrase ? 3 : hit ? 4 : 5;
+      matches.push({
+        item, heading, rank, jump: hit && item.contents.slice(hit.at, hit.at + hit.term.length),
+        text: extra ? meta : item.contents, excerpt: hit || extra
+      });
+    }
+    return matches.sort((a, b) => a.rank - b.rank);
+  }
+
+  function highlighted(className, text, hit, clip) {
+    const node = element('span', className);
+    const start = clip && hit ? Math.max(0, hit.at - config.context) : 0;
+    const end = clip ? start + config.length : text.length;
+    if (start) { node.append('…'); }
+    if (hit) {
+      const after = hit.at + hit.term.length;
+      node.append(text.slice(start, hit.at), element('mark', '', text.slice(hit.at, after)),
+        text.slice(after, end));
+    } else {
+      node.append(text.slice(start, end));
+    }
+    return node;
   }
 
   function show(panel, matches, message) {
@@ -69,22 +119,33 @@
     panel.links = [];
     panel.index = -1;
     if (root) {
+      panel.count.textContent = '';
       input.removeAttribute('aria-activedescendant');
       input.setAttribute('aria-expanded', String(!!message || !!matches.length));
-      if (message) { rows.append(element('li', 'tk-site-message', message)); }
     }
-    for (const item of matches) {
+    if (message) { rows.append(element('li', 'tk-site-message', message)); }
+    for (const { item, heading, text, excerpt, jump } of matches) {
       const row = element('li');
       const link = element('a');
-      link.href = item.permalink;
-      link.append(element('span', 'title', item.title));
+      link.href = item.permalink + (jump ? '#tk-find=' + encodeURIComponent(jump) : '');
+      link.append(root ? highlighted('title', item.title, heading) : item.title);
+      if (root && jump && window.tokiwaFind && link.pathname === location.pathname) {
+        link.addEventListener('click', event => {
+          if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) { return; }
+          event.preventDefault();
+          panel.close(true);
+          if (window.tokiwaFind.jump(jump)) {
+            history.replaceState(history.state, '', link.hash);
+          }
+        });
+      }
       if (root) {
         const index = panel.links.length;
         row.setAttribute('role', 'presentation');
         link.setAttribute('role', 'option');
         link.id = list.id + '-' + index;
         link.tabIndex = -1;
-        link.append(element('span', 'tk-site-excerpt', excerpt(item, panel.query)));
+        link.append(highlighted('tk-site-excerpt', text, excerpt, true));
         link.addEventListener('pointermove', () => select(panel, index, false));
         link.addEventListener('mousedown', event => event.preventDefault());
       }
@@ -93,6 +154,7 @@
       panel.links.push(link);
     }
     list.replaceChildren(rows);
+    list.scrollTop = 0;
     if (root && matches.length) { select(panel, 0, true); }
   }
 
@@ -102,6 +164,7 @@
     links[panel.index]?.setAttribute('aria-selected', 'false');
     panel.index = (index + links.length) % links.length;
     const link = links[panel.index];
+    panel.count.textContent = (panel.index + 1) + ' / ' + links.length;
     link.setAttribute('aria-selected', 'true');
     input.setAttribute('aria-activedescendant', link.id);
     if (!reveal) { return; }
@@ -115,38 +178,38 @@
 
   function confirm(panel, locked) {
     panel.input.readOnly = locked;
-    panel.hint.textContent = locked ? 'n / N · Enter' : '↑↓ · Enter';
+    panel.input.setAttribute('aria-description', locked ? 'n / N · Enter' : '↑↓ · Enter');
   }
 
   function createSearch(overrides, sidebar, current) {
-    const { indexPath, candidateCount, options } = { ...config, ...overrides };
-    let fuse, loading = false;
+    const { indexPath } = { ...config, ...overrides };
+    let index, loading = false;
 
     async function load() {
-      if (fuse || loading) { return; }
+      if (index || loading) { return; }
       loading = true;
       try {
         const response = await fetch(indexPath);
         if (!response.ok) { throw new Error('HTTP ' + response.status); }
-        const data = await response.json();
-        fuse = new Fuse(data, options, Fuse.createIndex(options.keys, data));
+        index = buildIndex(await response.json());
       } catch (error) {
         console.warn('Could not load the search index', error);
         const message = zh ? '索引加载失败，按 Enter 重试' : 'Search unavailable. Enter to retry';
         if (current()) { show(current(), [], message); }
+        if (sidebar?.input.value) { show(sidebar, [], message); }
         return;
       } finally {
         loading = false;
       }
       // Re-read both inputs. A request can outlive the panel that started it.
-      update(sidebar);
+      if (sidebar) { update(sidebar); }
       if (current()) { update(current()); }
     }
 
     function update(panel) {
       if (panel.composing) { return; }
       const query = panel.input.value.trim();
-      if (!fuse && query) {
+      if (!index && query) {
         panel.query = null;
         show(panel, [], zh ? '正在加载索引…' : 'Loading search index…');
         load();
@@ -154,15 +217,9 @@
       }
       if (query && query === panel.query) { return; }
       panel.query = query;
-      const matches = new Map();
-      if (query) {
-        for (const { item } of fuse.search(query)) {
-          matches.set(item.permalink, item);
-          if (matches.size === candidateCount) { break; }
-        }
-      }
+      const matches = query ? search(index, query) : [];
       const empty = zh ? '没有匹配的文章' : 'No articles found';
-      show(panel, [...matches.values()], query && !matches.size ? empty : '');
+      show(panel, matches, query && !matches.length ? empty : '');
     }
 
     return { load, update };
@@ -171,8 +228,7 @@
   function main(overrides = {}) {
     const input = document.getElementById('searchInput');
     const list = document.getElementById('searchResults');
-    if (!input || !list || document.querySelector('article .c-rich-text')) { return; }
-    const sidebar = { input, list };
+    const sidebar = input && list ? { input, list } : null;
     let active = null;
     const { load, update } = createSearch(overrides, sidebar, () => active);
 
@@ -195,15 +251,23 @@
       field.addEventListener('input', event => { if (!event.isComposing) { update(panel); } });
       field.addEventListener('keydown', event => {
         if (panel.composing || event.isComposing || event.keyCode === 229) { return; }
-        if (panel === sidebar) {
-          if (event.key !== 'Escape') { return; }
-          input.value = '';
-          update(sidebar);
-          input.blur();
-        } else if (!handle(event)) { return; }
+        const dispatch = panel === sidebar ? sidebarKey : handle;
+        if (!dispatch(event)) { return; }
         event.preventDefault();
         event.stopPropagation();
       });
+    }
+
+    function sidebarKey(event) {
+      if (event.key === 'Enter') {
+        if (sidebar.links?.length) { sidebar.links[0].click(); }
+        else { load(); }
+      } else if (event.key === 'Escape') {
+        input.value = '';
+        update(sidebar);
+        input.blur();
+      } else { return false; }
+      return true;
     }
 
     function open() {
@@ -255,7 +319,7 @@
     function outside(event) {
       if (active && !active.root.contains(event.target)) { close(false); }
     }
-    connect(sidebar);
+    if (sidebar) { connect(sidebar); }
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('focusin', outside, true);
     window.addEventListener('pagehide', () => close(false));

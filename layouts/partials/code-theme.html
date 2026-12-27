@@ -53,17 +53,14 @@
 	   is also TextMate-highlighted (tm-highlight tokenises `:not(pre) > code`
 	   with the cpp grammar). The container bg/fg come from the design tokens
 	   --code-bg/--code-fg, which switch per body class (see
-	   static/css/tokens.css). Corners are SQUARE (the compiled scss's rounded
-	   bottom-right is removed) and the border keeps its theme teal. The corner
-	   is sharpened WITHOUT touching the border colour: a 0-blur hairline ring
-	   just outside it follows the same 90° corners exactly, so each corner
-	   point is drawn twice and reads as a crisp cut. */
+	   static/css/tokens.css). Keep the square teal border and share the shadow
+	   with article images and margin notes. */
 	.c-rich-text pre.tm-code {
 		font-size: 12px; line-height: 1.6;
 		background-color: var(--code-bg);
 		color: var(--code-fg);
 		border-radius: 0;   /* square corners */
-		box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.05); /* hard ring, no blur — crisps the corners */
+		box-shadow: var(--block-shadow);
 		padding-top: 3.5em; /* clear the language badge / copy button, with room to breathe */
 		/* Normal-mode fallback (see DESIGN.md §11): a code block whose content
 		   exceeds the pane stays pinned to the pane (the knife-edge is never

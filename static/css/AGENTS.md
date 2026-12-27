@@ -6,6 +6,11 @@
 - 正文使用 `--color-text` ，标题使用 `--color-heading` 。链接和文章标签各有常态与交互色。
 - Vim 列表、卡片高亮用 `--highlight-soft` ，不透明度为 7%。
   导航和目录等小范围高亮用 `--highlight` ，不透明度为 14%。保留两者的透明通道。
+- `--note-mark` 和 `--note-paper` 分别用于原文高亮和批注底色。
+  `--note-line` 统一控制边框与实线引线，`--note-ink` 用于原文编号和键盘焦点框。
+  这些颜色在指针经过时保持不变。
+- `--block-shadow` 统一正文插图、代码块和批注框的双层阴影。插图在
+  `src/sass/style.scss` 和 `static/dist/app.css` 中都要保留对此变量的引用。
 - `body` 的配色类选择 `--code-bg` 和 `--code-fg` 。
   `--br0` 至 `--br5` 按嵌套深度循环，语法着色规则另存于 `static/lib/` 。
 - `--list-gap` 控制标记到正文的间距。无序列表另计 `--list-symbol-size` ，

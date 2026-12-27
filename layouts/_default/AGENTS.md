@@ -37,8 +37,9 @@
   最大为 63 rem。改动正文宽度时同步更新图片的显示宽度提示。
 - `terms.html` 输出词条总览，当前笔记站有同名覆盖。`taxonomy.html` 遍历单个词条的
   `.Pages` ，调用 `summary.html` 输出所有文章，交给单屏分页器处理。
-- `index.json` 将常规页面的标题、分类、标签、纯文本、路径、日期和栏目写入搜索索引。
-  调整字段时同步核对 `static/lib/fastsearch.js` 。`list.xml` 输出 RSS，按
+- `index.json` 遍历本次构建的常规页面，索引标题、描述、标签、分类、系列、路径和全文。
+  正文保留代码、表格和折叠答案，去除复制按钮、语言标签与批注编号，解码 HTML 实体。
+  调整字段时同步核对 `assets/site-search.js` 。`list.xml` 输出 RSS，按
   `.Site.Config.Services.RSS.Limit` 控制条数，条目描述使用文章内容。
 
 ## 3. 验证

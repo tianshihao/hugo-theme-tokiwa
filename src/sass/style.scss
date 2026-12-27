@@ -160,7 +160,7 @@ a {
     }
 
     img {
-        @apply shadow-lg
+        box-shadow: var(--block-shadow);
     }
 
     table {

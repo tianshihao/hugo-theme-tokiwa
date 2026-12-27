@@ -15,7 +15,7 @@
 		'.tm-lang,.tm-copy,.tm-gutter,.tm-scrollbar,[aria-hidden="true"]';
 	// ---------------------------------------------------------------------------
 
-	function indexText(article) {
+	function indexText(article, includeClosed = false) {
 		const rows = [];
 		let row;
 		function visit(node) {
@@ -33,7 +33,7 @@
 			if (node.nodeType !== Node.ELEMENT_NODE || node.matches(omit)) { return; }
 			const split = blocks.test(node.tagName) || node.classList.contains('tm-line');
 			if (split) { row = null; }
-			if (node.tagName === 'DETAILS' && !node.open) {
+			if (!includeClosed && node.tagName === 'DETAILS' && !node.open) {
 				if (node.firstElementChild) { visit(node.firstElementChild); }
 			} else {
 				for (const child of node.childNodes) { visit(child); }
@@ -84,7 +84,18 @@
 		}
 	}
 
-	function matches(rows, query, sneak, pages) {
+	function literalPattern(query, site) {
+		const escape = part => part.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
+		if (!site) { return new RegExp(escape(query), /[A-Z]/.test(query) ? 'gu' : 'giu'); }
+		/* Pangu adds spaces at CJK/Latin boundaries after Hugo writes the index. */
+		const words = query.split(/\s+/u).map(word => {
+			const runs = word.match(/[\x00-\x7f]+|[^\x00-\x7f]+/gu) || [];
+			return runs.map(escape).join('\\s*');
+		});
+		return new RegExp(words.join('\\s+'), 'giu');
+	}
+
+	function matches(rows, query, sneak, pages, site = false) {
 		const hits = [];
 		if (sneak) {
 			const pair = Array.from(query);
@@ -93,8 +104,7 @@
 			return hits;
 		}
 		if (!query) { return hits; }
-		const flags = /[A-Z]/.test(query) ? 'gu' : 'giu';
-		const literal = new RegExp(query.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&'), flags);
+		const literal = literalPattern(query, site);
 		for (const row of rows) {
 			for (const match of row.text.matchAll(literal)) {
 				hits.push({ row, from: match.index, to: match.index + match[0].length });
@@ -210,21 +220,33 @@
 		const clock = window.tokiwaFrames;
 		const page = document.scrollingElement;
 		const marker = painter(config.paintLimit);
-		let rows, mapping, pages, pending, active, saved, sneak, editing;
+		let rows, includeClosed, mapping, pages, pending, active, saved, sneak, editing;
 
 		function invalidate() {
 			observer.disconnect();
 			rows = null;
 			marker.clear();
+			if (active?.site) {
+				/* Deferred syntax highlighting replaces text nodes after the initial jump. */
+				const state = active;
+				clock.request(() => {
+					if (active !== state || rows) { return; }
+					if (refresh(state)) { marker.paint(state, toRange(state.hits[state.index])); }
+				});
+				return;
+			}
 			active = null;
 			if (editing) { schedule(); }
 		}
 
-		function read() {
-			if (!rows) {
-				rows = indexText(article);
+		function read(site = false) {
+			if (!rows || includeClosed !== site) {
+				observer.disconnect();
+				includeClosed = site;
+				rows = indexText(article, site);
 				observer.observe(article, {
-					subtree: true, childList: true, characterData: true, attributeFilter: ['open']
+					subtree: true, childList: true, characterData: true,
+					attributeFilter: site ? undefined : ['open']
 				});
 			}
 			return rows;
@@ -244,6 +266,16 @@
 
 		function reveal(state, commit) {
 			const range = toRange(state.hits[state.index]);
+			if (state.site) {
+				let child = range.startContainer.parentElement;
+				while (child && child !== article) {
+					const parent = child.parentElement;
+					if (parent?.tagName === 'DETAILS' && child.tagName !== 'SUMMARY') {
+						parent.open = true;
+					}
+					child = parent;
+				}
+			}
 			const box = range.getBoundingClientRect();
 			const pre = range.startContainer.parentElement.closest('pre');
 			const area = pre?.getBoundingClientRect();
@@ -273,9 +305,30 @@
 			return { query, motion, dir, hits, index: firstIndex(hits, line, dir), rows };
 		}
 
+		function refresh(state) {
+			if (rows && state.rows === rows) { return true; }
+			const hits = matches(read(true), state.query, false, null, true);
+			if (!hits.length) { return false; }
+			Object.assign(state, { hits, rows, index: Math.min(state.index, hits.length - 1) });
+			return true;
+		}
+
+		function jump(query) {
+			if (editing || !query) { return false; }
+			const state = { query, site: true, dir: 1, index: 0 };
+			if (!refresh(state)) { return false; }
+			stop();
+			marker.clear();
+			sneak = null;
+			active = saved = state;
+			reveal(state, true);
+			return true;
+		}
+
 		function move(state, dir) {
 			if (!state) { return; }
 			stop();
+			if (state.site && !refresh(state)) { return; }
 			if (state.rows !== rows) {
 				const line = window.scrollY + (dir > 0 ? 0 : innerHeight);
 				const next = locate(state.query, state.motion, dir, line);
@@ -445,7 +498,7 @@
 
 		const observer = new MutationObserver(invalidate);
 		window.addEventListener('pagehide', () => finish(false));
-		return handle;
+		return { handle, jump };
 	}
 
 	function main(options = {}) {
@@ -453,7 +506,17 @@
 		if (!article) { return; }
 		window.tokiwaFind = {
 			start(stop, sync) {
-				this.handle = controller(article, { ...defaults, ...options }, stop, sync);
+				Object.assign(this, controller(article, { ...defaults, ...options }, stop, sync));
+				const follow = () => {
+					const prefix = '#tk-find=';
+					if (!location.hash.startsWith(prefix)) { return; }
+					let query;
+					try { query = decodeURIComponent(location.hash.slice(prefix.length)); }
+					catch { return; }
+					this.jump(query.trim());
+				};
+				window.addEventListener('hashchange', follow);
+				document.addEventListener('DOMContentLoaded', follow, { once: true });
 			}
 		};
 	}

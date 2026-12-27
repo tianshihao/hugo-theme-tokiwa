@@ -122,8 +122,9 @@ The notebook site shows tags in two columns and categories and series in one.
   `location.reload()` on the committed address. During a preview,
   `pagehide` saves the view from before entering the navigation. A held key,
   text input or IME composition cannot trigger another reload.
-- `/` opens a top search field. Lists use the site index. Articles search the current
-  text, with `?` reversing direction. Enter confirms, `n` repeats and `N` reverses.
+- `/` opens full-text site search on lists and articles, preserving Zen Mode.
+  In articles `?` searches backward in the current text. When site search is
+  disabled, `/` searches forward in the current text.
   Entering the navigation rail restores the two-column layout.
   Leader keys are `gh` , `gp` , `gt` , `gc` , `gs` and `ga` .
 - `Esc` in the nav cancels the preview and restores the position from
@@ -336,22 +337,37 @@ link. Article headers have no menu or search box. The Back link uses
 
 ### Search and keyboard focus
 
-With `params.fuse` enabled, `site-navigation.html` provides the search field
-and results list. `static/lib/fastsearch.js` initializes only when both
-elements exist. First focus loads `/index.json` . While the request is pending,
-typing updates the field. Once the index is ready, Fuse searches only the
-current query. A failed load can be retried on the next focus or input.
+The compatibility setting `params.fuse` enables full-text site search.
+The home JSON output indexes regular pages in the current build. It includes
+the title, description, tags, categories, series, path and complete text,
+including code and disclosure bodies. The template strips copy buttons,
+language badges and margin note numbers, then decodes HTML entities.
+Search ignores case and requires every whitespace-separated term to match
+the same page. Title matches rank first. All matching pages are available,
+with matching text marked in the excerpts.
 
-Results keep Fuse's ranking. The first six candidates are deduplicated by
-permalink. While composing text, the input method owns the keystrokes.
-Outside composition, `Esc` clears the field and results and releases focus.
-A late index response leaves a dismissed search empty.
+The first focus in either search field requests the index. Once the index
+arrives, only the current query runs. A dismissed search stays closed.
+The input method owns keystrokes during composition.
+
+The top panel uses one square-cornered frame with a field, current position,
+result count and close button. Results scroll inside the panel. Arrow keys
+select a page. Enter locks the query, `n` and `N` cycle through pages and
+Enter opens the selection. Press `/` to edit again or `Esc` to dismiss.
+The rail field in `site-navigation.html` keeps a separate, scrollable list.
+
+For a body match, the `#tk-find=` fragment carries the query to the article.
+A match on the current page calls `jump()` directly. Article search highlights
+the match and lets `n` and `N` move among occurrences.
 
 Article search builds text runs lazily and paints DOM ranges. `Sneak` reads two
 characters and can use Microsoft double-pinyin initials. Both motions share a
 scroll destination and synchronize the object cursor only on confirmation.
-Margin notes keep their anchor in the text. Cards sit in the right gutter in
-Zen Mode, or appear on demand when reading in two columns or with limited space.
+Margin notes and their lines sit inside the moving article, outside its text
+index. Both desktop layouts use the same width measured for the centered
+article. The viewport clips the right edge in two-column mode. The same
+cards slide fully into view with the text in Zen Mode. Activating a clipped
+note opens it beside the marked text until dismissal.
 
 ## 5. Highlight (vim cursor) — align to dividers
 
@@ -444,8 +460,9 @@ home list, Posts archive, term lists and 404 page omit their Markdown bodies.
 - When math is enabled, `math.html` checks for potential delimiters outside
   elements ignored by KaTeX, including `pre` and `code` . A match loads
   the KaTeX stylesheet, renderer and auto-render extension.
-- With `params.fuse` enabled, non-article pages defer Fuse and
-  `static/lib/fastsearch.js` . The search index waits for first use.
+- With `params.fuse` enabled, `theme-assets.html` bundles
+  `assets/site-search.js` into the fingerprinted list and article scripts.
+  `site-scripts.html` supplies the home JSON URL. No Fuse.js download is needed.
 - `layouts/_default/_markup/render-image.html` defaults the first Markdown
   image to eager loading with high priority and subsequent images to lazy
   loading. It preserves explicit attributes and supplies dimensions when
@@ -730,9 +747,8 @@ pane scrolls to centre its active link, leaving the article in place.
 
 Every color the theme uses is defined **once, by name**, in
 `static/css/tokens.css` (`:root { --<name>: <value> }`) and referenced
-everywhere as `var(--<name>)`. There are no stray hex/rgb literals left in the
-templates or stylesheets (the only exceptions are functional shadows
-`rgba(0,0,0,.05/.1)` and `transparent`).
+everywhere as `var(--<name>)` . The shared `--block-shadow` defines the two
+shadow layers used for article images, code blocks and annotation cards.
 
 **Naming**: colors that already had a name keep it — `--eucalyptus-300/400/600`,
 `--gray-*`, `--red-600`, `--medium-red-violet-400/600`. Colors without a
@@ -844,6 +860,15 @@ eucalyptus scale is 300/400/600 — 500 was an identical alias and is removed.
 > build can replace its token references with raw colours. Check these
 > references against `static/css/tokens.css` before replacing the file.
 
+#### 9.10 Margin notes
+
+Pale yellow `--note-mark` highlights the annotated words. Only the inline
+anchor carries a superscript number, using `--note-ink` . Margin cards and
+popovers display the explanation directly on `--note-paper` with square
+corners and `--block-shadow` . A solid one-pixel `--note-line` connects the mark
+to the matching border at the first line of text. All three elements keep
+their appearance on hover. Keyboard focus retains a visible outline.
+
 ## 10. Code syntax colors — VS Code themes
 
 The colors *inside* code blocks (keywords, strings, numbers, comments…) are
@@ -898,11 +923,8 @@ stroke is the block's teal border (kept from §9) sharpened by a 0-blur ring.
   `data/code-langs.yaml` via `hugo.Data` to map fence names (`cpp` → `C++`, `cmake` → `CMake`); unknown names
   fall back to the fence text, and `data-lang` keeps the short name so the
   engine can still look up the grammar.
-- **Square corners** — the compiled scss's rounded bottom-right is overridden
-  to `border-radius:0`. The border colour stays the theme teal (unchanged);
-  the corners are sharpened *without* touching it by a 0-blur hairline ring
-  `box-shadow:0 0 0 1px rgba(15,23,42,.05)` that follows the same 90° corners
-  exactly — each corner point is drawn twice and reads as a crisp cut.
+- **Square corners** — `pre.tm-code` overrides the compiled corner radius with
+  `border-radius: 0` . It keeps the teal border and uses `--block-shadow` .
 - **Auto-hiding scroll indicator (normal-mode fallback)** — a code block
   whose content exceeds the pane stays pinned to the pane (the knife-edge is
   never broken in normal mode) and scrolls internally. The NATIVE scrollbar
@@ -961,8 +983,8 @@ footer form the pane (`data-home-pane`). The text column keeps its width.
 
 `window.tokiwaToggleZen()` updates `html.zen` and the tab's `tokiwa.zen`
 session setting. The head script restores the class before paint. The rail
-is inert while hidden. Entering the navigation or focusing the site search
-restores it. Leaving the desktop breakpoint exits Zen Mode. The `za`
+is inert while hidden. Entering the navigation restores it. Top search keeps
+the current layout. Leaving the desktop breakpoint exits Zen Mode. The `za`
 shortcut controls the table of contents independently.
 
 `untransformedBounds()` subtracts the current horizontal translation from
@@ -974,6 +996,10 @@ centre. The centred desktop shell is at most 98 rem wide, including
 in a 3:7 ratio, with the gutter inside the rail's right padding. At a
 16 px root size, a full-width shell gives the rail 432 px and the pane
 1008 px. Only the shell has a width cap.
+
+The shell's `--pane-gap` controls the right padding of the rail and the distance
+between the text and the left edge of the margin cards. The annotation layer
+extends by this amount in both layouts. Each connector ends at that edge.
 
 `layouts/_default/single.html` places a centred `[data-zen-title]` heading
 above the article. It scrolls with the text and reserves 2.25rem of bottom

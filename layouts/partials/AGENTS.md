@@ -13,8 +13,10 @@
 - `resource-content.html` 只检查模板实际使用的正文。检测到 `code` 元素时，
   `code-theme.html` 才引入 TextMate。启用 `math` 后，`math.html` 先排除代码等
   自动渲染会跳过的内容，检测到公式起始符再请求 KaTeX。
-- 启用 `params.fuse` 时，仅非单篇页面加载搜索脚本。首次使用侧栏或顶部搜索才请求索引。
-  正文脚本单独打包。两处 `partialCached` 的缓存键要一致，保证预加载的资源和实际执行的相同。
+- 启用 `params.fuse` 时，`theme-assets.html` 将 `assets/site-search.js` 合入列表和
+  文章各自带指纹的脚本，包含 `assets/site-search.css` 样式。`site-scripts.html` 提供首页
+  JSON 地址，首次聚焦侧栏或顶部搜索框才请求索引。两处 `partialCached` 的缓存键要一致，
+  保证预加载的资源和实际执行的相同。
 
 ## 2. 导航与分页
 
@@ -51,10 +53,11 @@
   `page-footer.html` 保留前后篇的两个外框，使仅有一个相邻条目时仍靠对应边缘对齐。
 - `page-header.html` 的 `.article-title` 与正文前的 `data-zen-title` 共用文章标题。
   `assets/article-title.js` 在专注模式切换时衔接两处位置。进入后标题随正文滚动，
-  已滚到中段时不让标题划过正在阅读的段落。打开导航或聚焦搜索时先恢复左栏。
+  已滚到中段时不让标题划过正在阅读的段落。进入导航时恢复左栏，顶部搜索保持当前布局。
 - `code-theme.html` 读取 `params.codeFont` ，默认注册 Fira Code 的四个字重。
   行内代码和代码块共用字体。语法配色由 `params.codeScheme` 选择。
   语言徽标和复制按钮使用半透明青绿色底，保持等宽，不做背景模糊。
+  `pre.tm-code` 使用 `--block-shadow` ，与正文图片和批注框保持一致。
   修改字体后检查 `document.fonts.ready` 触发的重新测量，避免专注模式出现多余的滚动条。
 - `fitContent()` 先读取容器尺寸，再批量设置表格和代码块宽度。只缓存内容的固有宽度，
   字体加载、表内图片加载、高亮改写内容时重新测量。折叠区域在打开后参与测量。

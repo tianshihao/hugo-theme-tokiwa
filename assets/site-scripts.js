@@ -2818,10 +2818,10 @@
 				stopSpread();
 				root.classList.toggle('zen-anim', !!animate);
 				setZen(on);
-				window.tokiwaNotes?.zen(on, animate);
 			}
 			var changed = applyFits(items, bounds);
 			keepReadingPosition(anchor);
+			if (toggle) { window.tokiwaNotes?.refresh(); }
 			if (title) { window.tokiwaTitle.play(title); }
 			if (animate) {
 				revealSpread(changed);

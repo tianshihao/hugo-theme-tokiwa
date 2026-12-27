@@ -4,9 +4,6 @@
 	<script src="{{ relURL (printf "dist/%s" .) }}"></script>
 	{{ end }}
 {{ end }}
-{{ if and .Site.Params.fuse (not .IsPage) }}
-	<script defer src="{{ "lib/fuse.min.js" | relURL }}"></script>
-	{{ $searchVersion := os.ReadFile "static/lib/fastsearch.js" | hash.FNV32a }}
-	<script defer src="{{ "lib/fastsearch.js" | relURL }}?v={{ $searchVersion }}"></script>
-{{ end }}
-<script src="{{ $assets.script.RelPermalink }}"></script>
+<script src="{{ $assets.script.RelPermalink }}"
+	{{ with .Site.Home.OutputFormats.Get "json" }}data-search-index="{{ .RelPermalink }}"{{ end }}>
+</script>
