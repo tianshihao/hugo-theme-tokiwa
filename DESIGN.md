@@ -122,8 +122,9 @@ The notebook site shows tags in two columns and categories and series in one.
   `location.reload()` on the committed address. During a preview,
   `pagehide` saves the view from before entering the navigation. A held key,
   text input or IME composition cannot trigger another reload.
-- `/` focuses search when the field exists and the nav cursor is inactive.
-  Entering the nav or focusing search this way reveals the rail.
+- `/` opens a top search field. Lists use the site index. Articles search the current
+  text, with `?` reversing direction. Enter confirms, `n` repeats and `N` reverses.
+  Entering the navigation rail restores the two-column layout.
   Leader keys are `gh` , `gp` , `gt` , `gc` , `gs` and `ga` .
 - `Esc` in the nav cancels the preview and restores the position from
   before entering the nav. In a card's titles it returns to the card.
@@ -330,7 +331,7 @@ An article always opens in a separate document. Its scrolling and block
 selection are described in §8.
 
 The article header uses `page-header.html` for the title, TOC and Back
-link. An article has no menu or search box. The Back link uses
+link. Article headers have no menu or search box. The Back link uses
 `window.tokiwaArticleBack()` and shares the saved-source behavior of `h` .
 
 ### Search and keyboard focus
@@ -345,6 +346,12 @@ Results keep Fuse's ranking. The first six candidates are deduplicated by
 permalink. While composing text, the input method owns the keystrokes.
 Outside composition, `Esc` clears the field and results and releases focus.
 A late index response leaves a dismissed search empty.
+
+Article search builds text runs lazily and paints DOM ranges. `Sneak` reads two
+characters and can use Microsoft double-pinyin initials. Both motions share a
+scroll destination and synchronize the object cursor only on confirmation.
+Margin notes keep their anchor in the text. Cards sit in the right gutter in
+Zen Mode, or appear on demand when reading in two columns or with limited space.
 
 ## 5. Highlight (vim cursor) — align to dividers
 

@@ -1,0 +1,65 @@
+/* Keep the query aligned with the article finder. Only the result list scrolls. */
+.tk-site-search .tk-site-hint {
+	flex: none;
+	font-size: .75rem;
+	white-space: nowrap;
+	color: var(--teal-dark);
+}
+
+.tk-site-search input:read-only {
+	caret-color: transparent;
+	color: var(--teal-dark);
+}
+
+.tk-site-results {
+	position: absolute;
+	inset: calc(100% + .35rem) 0 auto;
+	max-height: calc(100dvh - 5rem);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	margin: 0;
+	padding: .25rem;
+	list-style: none;
+	border: 1px solid var(--teal-pale);
+	border-radius: .6rem;
+	background: var(--color-surface);
+	box-shadow: 0 .5rem 1.5rem rgb(1 81 58 / 12%);
+}
+
+.tk-site-results:empty {
+	display: none;
+}
+
+.tk-site-results a,
+.tk-site-message {
+	display: block;
+	padding: .44rem .55rem;
+	border-radius: .375rem;
+	line-height: 1.4;
+	text-align: left;
+	font-size: .875rem;
+	color: var(--color-heading);
+	text-decoration: none;
+}
+
+.tk-site-results a[aria-selected="true"] {
+	background: var(--highlight);
+}
+
+.tk-site-results .title,
+.tk-site-excerpt {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tk-site-results .title {
+	font-weight: 500;
+}
+
+.tk-site-excerpt {
+	margin-top: .125rem;
+	font-size: .75rem;
+	color: var(--teal-dark);
+}

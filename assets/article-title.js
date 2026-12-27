@@ -11,22 +11,26 @@
 	const defaults = { duration: 300, easing: 'cubic-bezier(.25, .65, .3, 1)' };
 	// -------------------------------------------------------------------------
 
-	function measure(node, shift) {
+	function measure(node, shift, compact) {
 		const box = node.getBoundingClientRect();
 		const style = getComputedStyle(node);
-		const range = document.createRange();
-		range.selectNodeContents(node);
-		const text = range.getBoundingClientRect();
 		const pane = node.closest('[data-home-rail], [data-home-pane]');
 		const transform = getComputedStyle(pane).transform;
 		const offset = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
-		return {
-			node, align: style.textAlign, width: box.width, height: text.height,
+		const result = {
+			node, align: style.textAlign, width: box.width, layoutHeight: box.height,
 			left: box.left - offset - shift,
-			top: box.top + parseFloat(style.paddingTop),
-			center: text.left + text.width / 2 - offset - shift,
-			lines: range.getClientRects().length
+			top: box.top + parseFloat(style.paddingTop)
 		};
+		if (compact) { return result; }
+		const range = document.createRange();
+		range.selectNodeContents(node);
+		const lines = range.getClientRects();
+		const text = lines.length === 1 ? lines[0] : range.getBoundingClientRect();
+		result.lines = lines.length;
+		result.height = text.height;
+		result.center = text.left + text.width / 2 - offset - shift;
+		return result;
 	}
 
 	function main(options = {}) {
@@ -56,12 +60,17 @@
 			const top = article.getBoundingClientRect().top;
 			const active = animate && !!article.animate && !document.hidden;
 			if (!active) { stop(); }
-			if (!active || motion.length) { return { active, top }; }
-			const shift = bounds ? bounds.shift : parseFloat(root.style.getPropertyValue('--zen-shift'));
-			const left = measure(rail, 0);
-			const center = measure(title, shift || 0);
-			const delta = title.getBoundingClientRect().height * (bounds ? -1 : 1);
-			return { active, top, from: bounds ? left : center, to: bounds ? center : left, delta };
+			if (!active || motion.length) { return { active, top, article }; }
+			/* Restoring a deep reading position puts the in-flow title above
+			   the viewport. Only the rail heading needs a flight in this case. */
+			const deep = top < 0;
+			const shift = bounds ? bounds.shift :
+				parseFloat(root.style.getPropertyValue('--zen-shift'));
+			const left = measure(rail, 0, deep);
+			const center = deep ? null : measure(title, shift || 0);
+			const delta = center ? center.layoutHeight * (bounds ? -1 : 1) : 0;
+			return { active, top, article, delta, from: bounds ? left : center,
+				to: bounds ? center : left };
 		}
 
 		function flight(box, start, end) {
@@ -104,23 +113,21 @@
 			if (!before.active) { return; }
 			if (motion.length) { reverse(); return; }
 			const { from, to, delta } = before;
-			const dx = to.center - from.center;
-			const dy = to.top - from.top;
 			const shift = (x, y) => 'translate(' + x + 'px,' + y + 'px)';
 			const still = { transform: 'none', opacity: 1 };
 			root.classList.add('title-moving');
 			/* Deep in a post, let the title leave the viewport near its origin.
 			   Never fly it over the paragraphs the reader is following. */
-			if (to.top + to.height < 0 || from.top + from.height < 0) {
+			if (!from || !to || to.top + to.height < 0 || from.top + from.height < 0) {
 				const away = { transform: shift(64, -24), opacity: 0 };
-				if (to.node === rail) { flight(to, away, still); }
+				if (to?.node === rail) { flight(to, away, still); }
 				else { flight(from, still, away); }
-			} else if (from.lines === 1 && to.lines === 1) {
-				flight(from, still, { transform: shift(dx, dy), opacity: 1 });
 			} else {
-				/* Crossfade the two natural wraps at the same moving centre. */
-				flight(from, still, { transform: shift(dx, dy), opacity: 0 });
-				flight(to, { transform: shift(-dx, -dy), opacity: 0 }, still);
+				const dx = to.center - from.center;
+				const dy = to.top - from.top;
+				const wrap = from.lines !== 1 || to.lines !== 1;
+				flight(from, still, { transform: shift(dx, dy), opacity: wrap ? 0 : 1 });
+				if (wrap) { flight(to, { transform: shift(-dx, -dy), opacity: 0 }, still); }
 			}
 			if (Math.abs(delta) > 0.5 && before.top >= 0) {
 				lift = { delta, reversed: false, effects: [] };
@@ -138,7 +145,9 @@
 		window.tokiwaTitle = { capture, play };
 		window.addEventListener('resize', stop);
 		window.addEventListener('pagehide', stop);
-		window.addEventListener('wheel', () => { if (motion.length) { stop(); } }, { passive: true });
+		window.addEventListener('wheel', () => {
+			if (motion.length) { stop(); }
+		}, { passive: true });
 		window.addEventListener('keydown', event => {
 			if (motion.length && event.key !== 'z') { stop(); }
 		});

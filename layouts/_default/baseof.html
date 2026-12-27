@@ -39,7 +39,7 @@
 	<META NAME="ROBOTS" CONTENT="NOINDEX, NOFOLLOW">
 	{{ end }}
 
-	{{ $assets := partialCached "theme-assets.html" . }}
+	{{ $assets := partialCached "theme-assets.html" . .IsPage }}
 	<link rel="stylesheet" href="{{ $assets.layout.RelPermalink }}">
 	<link rel="preload" as="script" href="{{ $assets.script.RelPermalink }}">
 	{{ range .Site.Params.custom_css }}

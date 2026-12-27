@@ -1,0 +1,19 @@
+{{- $anchor := .Get 0 -}}
+{{- if or (not $anchor) (not (strings.TrimSpace .Inner)) -}}
+  {{- errorf "note requires a text anchor and an explanation at %s" .Position -}}
+{{- end -}}
+{{- $n := add 1 (default 0 (.Page.Store.Get "tokiwaNoteCount")) -}}
+{{- .Page.Store.Set "tokiwaNoteCount" $n -}}
+{{- $id := printf "tn-%d" $n -}}
+<span class="tk-note">
+  {{- "" -}}
+  <button type="button" class="tk-note-mark" aria-controls="{{ $id }}" aria-expanded="false">
+    {{- $anchor -}}
+    <span aria-hidden="true" class="tk-note-num">{{ $n }}</span>{{- "" -}}
+  </button>
+  {{- "" -}}
+  <span class="tk-note-card" id="{{ $id }}" role="note">
+    {{- .Page.RenderString (dict "display" "inline") (strings.TrimSpace .Inner) -}}
+  </span>
+  {{- "" -}}
+</span>

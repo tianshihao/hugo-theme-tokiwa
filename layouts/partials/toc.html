@@ -75,10 +75,15 @@
         background-position: 0 calc(100% - 0.7px);
     }
 
-    /* The TOC body is collapsed until the ☘ is clicked — the header row is
-       just tags | ☘ | date until you open the TOC. */
+    /* The dividers' margins belong to the measured body. Keep the window
+       mounted throughout both directions so a second toggle can reverse it. */
+    .toc-body {
+        display: flow-root;
+    }
     .toc-body:not(.toc-open) .toc-content {
-        display: none;
+        max-height: 0;
+        visibility: hidden;
+        pointer-events: none;
     }
 
     /* JS auto-hides the TOC on very short viewports (less than one line
@@ -143,9 +148,8 @@
         overscroll-behavior: contain;
         scrollbar-width: none;   /* Firefox */
         -ms-overflow-style: none; /* legacy Edge/IE */
-        /* when the TOC opens, the window grows from 0 to its cap in sync with
-           the divider-line sweep, instead of popping in afterwards */
-        transition: max-height .22s var(--motion-toc, ease-out);
+        max-height: var(--toc-max-height, none);
+        transition: max-height .22s var(--motion-toc, ease-out), visibility .22s linear;
     }
     .toc-content::-webkit-scrollbar {
         display: none;           /* Chromium / Safari */

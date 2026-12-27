@@ -7,7 +7,8 @@
 <h1 class="article-title tracking-tight" data-zen-title>{{ .Title }}</h1>
 <article>
 	<section class="mx-auto content">
-		<div class="c-rich-text" lang="en">
+		{{ $cjk := resources.Get "cjk-initials.json" | fingerprint }}
+		<div class="c-rich-text" lang="en" data-cjk-src="{{ $cjk.RelPermalink }}">
 			{{- .Content -}}
 		</div>
 	</section>

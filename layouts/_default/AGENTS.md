@@ -24,6 +24,9 @@
 
 ## 2. 模板与数据
 
+- `single.html` 将带内容指纹的首键表地址写入 `data-cjk-src` 。首次使用 `Sneak` 时请求。
+  `baseof.html` 与 `partials/site-scripts.html` 通过 `.IsPage` 区分文章和列表资源。
+
 - `single.html` 和 `partials/page-header.html` 用同一个 `.Title` 输出正文上方和左栏的标题。
   两处共用 `.article-title` ，由 `assets/reading.css` 控制显示。保留 `[data-zen-title] + article`
   的相邻关系，供 `assets/article-title.js` 测量位置。`.c-rich-text` 内的一级标题全部隐藏，

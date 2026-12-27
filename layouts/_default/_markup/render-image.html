@@ -11,6 +11,7 @@
 
 {{- $file := "" -}}
 {{- $path := "" -}}
+{{- $requested := "" -}}
 {{- $hdr := eq (printf "%v" $attrs.hdr) "true" -}}
 {{- $sized := or (isset $attrs "width") (isset $attrs "height") (isset $attrs "srcset") -}}
 {{- if findRE `(?i)^data:image/(avif|gif|jpeg|png|webp);base64,` $src 1 -}}
@@ -19,6 +20,7 @@
 	{{- with (try (urls.Parse $src)).Value -}}
 		{{- if and .Path (not .IsAbs) (not .Host) -}}
 			{{- $path = path.Clean .Path -}}
+			{{- $requested = .Query.Get "density" -}}
 			{{- $hdr = or $hdr (eq (.Query.Get "hdr") "true") -}}
 			{{- if strings.HasPrefix $path "/" -}}
 				{{- $file = path.Join "static" $path -}}
@@ -55,12 +57,20 @@
 {{- $height := $attrs.height | default 0 -}}
 {{- $fit := "" -}}
 {{- $image := false -}}
+{{- $density := 1.0 -}}
 {{- if and $file $width $height -}}
-	{{- $density := 1 -}}
+	{{- $export := "" -}}
 	{{- if not (strings.HasPrefix $path "/") -}}
 		{{- $image = .PageInner.Resources.Get $path -}}
-		{{- with $image -}}
-			{{- $density = math.Max 1 (.Params.density | default 1) -}}
+		{{- with $image }}{{ $export = .Params.density }}{{ end -}}
+	{{- end -}}
+	{{- /* An explicit value of 1 also overrides a filename suffix. */ -}}
+	{{- $explicit := or $attrs.density $requested $export -}}
+	{{- if findRE `^[1-9][0-9]?(\.[0-9]+)?$` (printf "%v" $explicit) -}}
+		{{- $density = float $explicit -}}
+	{{- else -}}
+		{{- with findRESubmatch `(?i)@([23])x\.[^.]+$` (path.Base $path) 1 -}}
+			{{- $density = float (index . 0 1) -}}
 		{{- end -}}
 	{{- end -}}
 	{{- if gt $density 1 -}}
@@ -73,7 +83,11 @@
 
 {{- /* Only downsample ordinary PNGs. Keep the original URL on the image. */ -}}
 {{- $png := eq (lower (path.Ext $file)) ".png" -}}
-{{- if and $png (not $hdr) (gt $width 768) (not (isset $attrs "sizes")) -}}
+{{- $step := 768 -}}
+{{- if and $png (gt $density 1) -}}
+	{{- $step = int (math.Min $step $attrs.width) -}}
+{{- end -}}
+{{- if and $png (not $hdr) (gt $width $step) (not (isset $attrs "sizes")) -}}
 	{{- /* IHDR byte 24 is the bit depth. Preserve profiles, gain maps and animation.
 	       A marker anywhere in the file is enough to prefer the original over a resize. */ -}}
 	{{- $data := (try (os.ReadFile $file)).Value | default "" -}}
@@ -91,7 +105,7 @@
 	{{- end -}}
 	{{- if and $image (not $keep) -}}
 		{{- $variants := slice -}}
-		{{- range slice 768 1536 2304 -}}
+		{{- range slice $step (mul 2 $step) (mul 3 $step) -}}
 			{{- if ge . $width -}}
 				{{- $uri := (urls.Parse $src).String -}}
 				{{- $variants = $variants | append (printf "%s %dw" $uri $width) -}}
@@ -107,6 +121,7 @@
 			{{- $sizes := print "(min-width: 768px) min(63rem, 70vw - 5.6rem, "
 				$cap "), min(100vw, " $cap ")" -}}
 			{{- $attrs = merge $attrs (dict "srcset" (delimit $variants ", ") "sizes" $sizes) -}}
+			{{- $attrs = merge $attrs (dict "data-image-original" $src) -}}
 		{{- end -}}
 	{{- end -}}
 {{- end -}}
@@ -114,7 +129,7 @@
 <img src="{{ $src }}" alt="{{ $alt }}"
 	{{- with $fit }} style="--image-fit: {{ . | safeCSS }}"{{ end }}
 	{{- range $key, $value := $attrs -}}
-		{{- if in (slice "src" "alt" "hdr") (lower $key) }}{{ continue }}{{ end -}}
+		{{- if in (slice "src" "alt" "hdr" "density") (lower $key) }}{{ continue }}{{ end -}}
 		{{ printf " %s" $key | safeHTMLAttr }}="{{ $value }}"
 	{{- end -}}
 >{{- "" -}}

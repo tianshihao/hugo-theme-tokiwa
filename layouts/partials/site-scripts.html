@@ -1,4 +1,4 @@
-{{ $assets := partialCached "theme-assets.html" . }}
+{{ $assets := partialCached "theme-assets.html" . .IsPage }}
 {{ with hugo.Data.webpack_assets.app.js }}
 	{{ if os.ReadFile (printf "static/dist/%s" .) }}
 	<script src="{{ relURL (printf "dist/%s" .) }}"></script>

@@ -24,8 +24,9 @@
 			return null;
 		}
 		/* A wrapped title has separate highlight fragments. Keep those native. */
-		if (item.getClientRects().length !== 1) { return null; }
-		const rect = item.getBoundingClientRect();
+		const boxes = item.getClientRects();
+		if (boxes.length !== 1) { return null; }
+		const rect = boxes[0];
 		const top = parseFloat(item.style.getPropertyValue('--hl-top')) || 0;
 		const bottom = parseFloat(item.style.getPropertyValue('--hl-bottom')) || 0;
 		const height = rect.height - top - bottom;
@@ -62,15 +63,18 @@
 			}
 			const start = cursor && cursor.target === from
 				? cursor.tint.getBoundingClientRect() : cursorBox(from);
+			/* Measure both ends before retiring the previous highlight. */
+			const end = start && cursorBox(to);
 			clearCursor();
-			if (!start) { return; }
-			const end = cursorBox(to);
 			if (!end) { return; }
 			const dx = start.left - end.left;
 			const dy = start.top - end.top;
 			const inArticle = to.parentElement.hasAttribute('data-object-navigation');
 			const reach = inArticle ? window.innerHeight : settings.maxTravel;
 			if (Math.hypot(dx, dy) > reach) { return; }
+			/* A long figure or code block would allocate a document-sized layer.
+			   Keep the native block tint while the viewport traverses it. */
+			if (inArticle && Math.max(start.height, end.height) > 2 * reach) { return; }
 
 			const tint = document.createElement('div');
 			tint.className = 'tokiwa-cursor-slide' + (to.matches('a') ? ' is-link' : '');
@@ -87,13 +91,16 @@
 			}
 			document.body.appendChild(tint);
 			to.setAttribute('data-moving-cursor', '');
-			const scale = 'scale(' + start.width / end.width + ',' + start.height / end.height + ')';
+			const scale = 'scale(' + start.width / end.width + ',' +
+				start.height / end.height + ')';
 			const shift = 'translate(' + dx + 'px,' + dy + 'px)';
 			const frames = [{ transform: shift + ' ' + scale }, { transform: 'none' }];
 			const animation = window.tokiwaFrames.animate(tint, frames,
 				timing || { duration: settings.cursor, easing: settings.easing });
 			cursor = { tint, animation, inArticle, target: to };
-			animation.onfinish = clearCursor;
+			animation.onfinish = () => {
+				if (cursor?.animation === animation) { clearCursor(); }
+			};
 		}
 
 		function stopContent() {
@@ -133,10 +140,15 @@
 			if (cursor && !cursor.inArticle) { clearCursor(); }
 		}, { capture: true, passive: true });
 		window.addEventListener('resize', clearCursor);
-		reduced.addEventListener('change', () => {
+		document.addEventListener('toggle', event => {
+			if (cursor?.inArticle && cursor.target.contains(event.target)) { clearCursor(); }
+		}, true);
+		function stop() {
 			clearCursor();
 			stopContent();
-		});
+		}
+		window.addEventListener('pagehide', stop);
+		reduced.addEventListener('change', stop);
 	}
 
 	main();

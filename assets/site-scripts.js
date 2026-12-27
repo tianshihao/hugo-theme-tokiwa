@@ -1115,144 +1115,174 @@
 		   demand, after figures, code and math have acquired their final markup.
 		   Table cells, code lines and captions belong to their enclosing block. */
 		var objects = null;
-		function followObject(dy, reduced) {
-			if (reduced) {
-				window.scrollBy({ top: dy, behavior: 'instant' });
-				return null;
-			}
+		/* A short tap still reaches the selected block. Continue from the
+		   current velocity, reducing it smoothly to zero at the destination. */
+		function followObject(remaining, motion) {
 			const start = performance.now();
 			const y = window.scrollY;
+			const duration = Math.max(settings.objectScroll,
+				LIST_REPEAT_MS * Math.abs(remaining) / motion.stride);
+			const slope = motion.velocity * duration / (remaining * LIST_REPEAT_MS);
+			const speed = Math.min(2, Math.max(0, slope));
 			const state = { frame: clock.request(frame) };
 			function frame(now) {
-				const t = Math.min(1, Math.max(0, now - start) / settings.objectScroll);
-				window.scrollTo({ top: y + dy * t * (2 - t), behavior: 'instant' });
+				const t = Math.min(1, Math.max(0, now - start) / duration);
+				const progress = t * (speed * (1 - t) ** 2 + t * (3 - 2 * t));
+				window.scrollTo({ top: y + remaining * progress, behavior: 'instant' });
 				state.frame = t < 1 ? clock.request(frame) : 0;
 			}
 			return state;
 		}
 
-		/* Match the end velocity of each move to the start of the next. The
-		   harmonic mean limits acceleration beside unusually tall figures. */
-		function planObjectScroll(node, following, step, previous) {
-			const y = window.scrollY;
+		/* A tall object has two stops. Enter at its leading edge, then
+		   traverse it in overlapping sections before selecting its neighbour. */
+		function objectStops(box, step, view) {
+			const { y, height, gap, limit } = view;
+			const clamp = value => Math.min(limit, Math.max(0, value));
+			const top = clamp(y + box.top - gap);
+			const bottom = clamp(y + box.bottom + gap - height);
+			const enter = step > 0 ? Math.min(top, bottom) : Math.max(top, bottom);
+			const leave = step > 0 ? bottom : top;
+			return { enter, leave };
+		}
+
+		/* Split long distances evenly. The next destination supplies the
+		   exit velocity without requiring another measurement on every frame. */
+		function planObjectScroll(list, index, step, previous, box) {
 			const height = window.innerHeight;
 			const gap = Math.min(88, height * .13);
+			const stride = Math.min(.75 * (height - 2 * gap),
+				READ_SPEED * READ_FAST * LIST_REPEAT_MS / 1000);
+			const y = window.scrollY;
 			const limit = Math.max(0, document.documentElement.scrollHeight - height);
+			const view = { y, height, gap, limit };
+			const portion = dy => dy / Math.max(1, Math.ceil(Math.abs(dy) / stride));
+			const current = objectStops(box, step, view);
+			const clipped = step > 0 ? box.bottom > height - 18 : box.top < 18;
+			const stay = clipped && box.height > height - 2 * gap &&
+				step * (current.leave - y) > 1;
+			const next = stay ? index : index + step;
+			if (!list[next]) { return null; }
+			const target = stay ? current :
+				objectStops(list[next].getBoundingClientRect(), step, view);
+			const end = stay ? target.leave : target.enter;
+			const distance = portion(end - y);
+			if (step * distance < .5) { return { next }; }
 
-			function destination(item) {
-				const box = item.getBoundingClientRect();
-				const top = y + box.top - gap;
-				const bottom = y + box.bottom + gap - height;
-				const edge = step > 0 ? Math.min(top, bottom) : Math.max(top, bottom);
-				return Math.min(limit, Math.max(0, edge));
+			const remainder = target.leave - y - distance;
+			let ahead = remainder;
+			if (Math.abs(remainder) <= 1 && list[next + step]) {
+				const after = list[next + step].getBoundingClientRect();
+				ahead = objectStops(after, step, view).enter - y - distance;
 			}
-
-			const end = destination(node);
-			const distance = end - y;
-			if (step * distance < .5) { return null; }
-			const next = following ? destination(following) - end : 0;
-			const out = step * next > 0 ? 2 * distance * next / (distance + next) : 0;
+			const delta = portion(ahead);
+			const out = step * delta > 0 ? 2 * distance * delta / (distance + delta) : 0;
 			const carry = previous && previous.out / distance;
 			const start = carry > 0 ? Math.min(carry, 2) : .65;
 			const finish = out / distance;
-			/* CSS and JS use the same cubic curve, with linear time coordinates. */
 			const easing = 'cubic-bezier(.333,' + start / 3 + ',.667,' + (1 - finish / 3) + ')';
-			return { y, distance, start, finish, out, easing };
+			const plan = { y, distance, start, finish, out, easing, stride,
+				velocity: start * distance, traversing: stay && !!listDir };
+			return { next, plan };
+		}
+
+		function atReadingLine(list) {
+			let low = 0;
+			let high = list.length - 1;
+			const line = window.scrollY < 1 ? 0 : Math.min(96, window.innerHeight * .18);
+			while (low < high) {
+				const mid = (low + high) >>> 1;
+				if (list[mid].getBoundingClientRect().bottom <= line) { low = mid + 1; }
+				else { high = mid; }
+			}
+			return low;
 		}
 
 		function createObjectCursor(article) {
-			const cursor = makeCursor({ items, planMotion: reveal });
+			const cursor = makeCursor({ items, planMotion: timing });
 			let blocks = null;
 			let index = -1;
 			let following = null;
-			let direction = 0;
 			let plan = null;
+			let interrupted = false;
 			const observer = new MutationObserver(() => { blocks = null; });
-			const media = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 			function items() {
 				if (blocks) { return blocks; }
 				blocks = Array.from(article.children).filter(node => {
-					if (node.matches('script, style, link, template, hr, [hidden]')) { return false; }
+					if (node.matches('script, style, link, template, hr, [hidden]')) {
+						return false;
+					}
 					return node.getBoundingClientRect().height > 0;
 				});
 				index = blocks.indexOf(cursor.current());
 				return blocks;
 			}
 
-			function atReadingLine(list) {
-				let low = 0;
-				let high = list.length - 1;
-				const line = window.scrollY < 1 ? 0 : Math.min(96, window.innerHeight * .18);
-				while (low < high) {
-					const mid = (low + high) >>> 1;
-					if (list[mid].getBoundingClientRect().bottom <= line) { low = mid + 1; }
-					else { high = mid; }
-				}
-				return low;
-			}
-
-			function reveal(node, next) {
+			function timing(node, next) {
 				index = next;
-				if (following?.frame) { clock.cancel(following.frame); }
-				following = null;
-				if (!direction) { return; }
-				plan = planObjectScroll(node, items()[index + direction], direction, plan);
 				if (!plan) { return; }
-				if (media.matches) {
-					advance(1);
-					plan = null;
-					return;
-				}
-				return { duration: LIST_REPEAT_MS, easing: plan.easing };
+				return { duration: LIST_REPEAT_MS, easing: plan.easing, delay: -listAcc };
 			}
 
-			/* Run on the repeat clock. No geometry reads between selections. */
 			function advance(t) {
 				if (!plan) { return; }
 				const { start, finish, distance, y } = plan;
 				const u = 1 - t;
 				const progress = t * (start * u * u + (3 - finish) * t * u + t * t);
+				plan.velocity = distance * (start * u * u + 2 * (3 - start - finish) * t * u +
+					finish * t * t);
 				window.scrollTo({ top: y + distance * progress, behavior: 'instant' });
 			}
 
-			function select(step) {
+			function move(step) {
 				const list = items();
-				if (!list.length) { return; }
-				const box = index < 0 ? null : list[index].getBoundingClientRect();
+				if (!list.length) { return false; }
+				const box = list[index]?.getBoundingClientRect();
 				const outside = box && (box.bottom <= 0 || box.top >= window.innerHeight);
-				const rebase = !box || (outside && !plan && !following?.frame);
-				const next = rebase ? atReadingLine(list) : index + step;
-				if (next < 0 || next >= list.length || next === index) {
-					plan = null;
-					return false;
-				}
-				direction = rebase ? 0 : step;
-				cursor.select(list[next], next);
+				const rebase = !box || (outside && !interrupted && !plan && !following?.frame);
+				const target = rebase ? { next: atReadingLine(list) } :
+					planObjectScroll(list, index, step, plan, box);
+				release();
+				if (!target) { return false; }
+				plan = target.plan;
+				if (target.next !== index) { cursor.select(list[target.next], target.next); }
+				if (reduceMotion.matches) { advance(1); plan = null; }
+				else if (listAcc > 0) { advance(listAcc / LIST_REPEAT_MS); }
 				return true;
 			}
 
 			function finish(released) {
-				if (!plan) { return; }
-				const remaining = plan.y + plan.distance - window.scrollY;
+				const motion = plan;
 				plan = null;
-				if (!released || Math.abs(remaining) < 1) { return; }
-				/* A short tap must still reveal its target. Once the target is
-				   comfortably in view, keyup doesn't scroll any farther. */
+				interrupted = !!motion && !released;
+				/* Releasing a hold inside a tall block stops at the current
+				   line. A single tap still advances one complete section. */
+				if (!motion || !released || motion.traversing) { return; }
+				const remaining = motion.y + motion.distance - window.scrollY;
+				if (Math.abs(remaining) < 1) { return; }
 				const box = cursor.current().getBoundingClientRect();
 				if (box.top >= 18 && box.bottom <= window.innerHeight - 18) { return; }
-				following = followObject(remaining, media.matches);
+				following = followObject(remaining, motion);
 			}
 
 			function release() {
 				plan = null;
-				direction = 0;
+				interrupted = false;
 				if (following?.frame) { clock.cancel(following.frame); }
 				following = null;
 			}
 			function jump(edge) {
 				release();
 				cursor.jump(edge);
+			}
+			function sync(node) {
+				while (node && node.parentNode !== article) { node = node.parentNode; }
+				const next = node ? items().indexOf(node) : -1;
+				if (next < 0) { return false; }
+				release();
+				if (next !== index) { cursor.select(node, next); }
+				return true;
 			}
 			function clear() {
 				release();
@@ -1267,8 +1297,8 @@
 			observer.observe(article, { childList: true });
 			window.addEventListener('pointerdown', release, { passive: true });
 			window.addEventListener('wheel', release, { passive: true });
-			select(0);
-			return { move: select, jump, current: cursor.current, clear, release, advance, finish };
+			move(0);
+			return { move, jump, sync, current: cursor.current, clear, release, advance, finish };
 		}
 
 		/* ---- taxonomy card navigation ---------------------------------------
@@ -2380,10 +2410,14 @@
 			});
 			clone.classList.remove('tbl-fit', 'tbl-flat', 'tbl-oneline', 'tbl-spread');
 			clone.style.cssText = 'table-layout:auto; width:1px; max-width:none;';
-			var cells = clone.querySelectorAll('th, td');
-			cells.forEach(function (cell) { cell.style.width = ''; });
+			/* fitTable() only assigns widths to cells on the first row. */
+			if (clone.rows[0]) {
+				Array.from(clone.rows[0].cells).forEach(function (cell) {
+					cell.style.width = '';
+				});
+			}
 			host.appendChild(clone);
-			return { table: table, copy: clone, cells: cells, size: {} };
+			return { table: table, copy: clone, size: {} };
 		}
 
 		function measureTables(tables) {
@@ -2400,23 +2434,18 @@
 					var copy = job.copy;
 					job.size.min = copy.getBoundingClientRect().width;
 					var cells = copy.rows[0] ? Array.from(copy.rows[0].cells) : [];
-					var widths = cells.map(function (c) { return c.getBoundingClientRect().width; });
+					var widths = cells.map(c => c.getBoundingClientRect().width);
 					var total = widths.reduce(function (sum, w) { return sum + w; }, 0);
 					job.size.columns = widths.map(function (w) {
 						return total ? (100 * w / total) + '%' : '';
 					});
 				});
-				jobs.forEach(function (job) {
-					job.copy.querySelectorAll('th').forEach(function (th) {
-						th.style.whiteSpace = 'nowrap';
-					});
-				});
+				/* Reuse the final CSS rules instead of writing every cell. */
+				jobs.forEach(function (job) { job.copy.classList.add('tbl-oneline'); });
 				jobs.forEach(function (job) {
 					job.size.header = job.copy.getBoundingClientRect().width;
 				});
-				jobs.forEach(function (job) {
-					job.cells.forEach(function (cell) { cell.style.whiteSpace = 'nowrap'; });
-				});
+				jobs.forEach(function (job) { job.copy.classList.add('tbl-flat'); });
 				jobs.forEach(function (job) {
 					job.size.max = job.copy.getBoundingClientRect().width;
 					intrinsic.set(job.table, job.size);
@@ -2466,12 +2495,13 @@
 			var left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
 			var width = box.right - left - parseFloat(style.borderRightWidth) -
 				parseFloat(style.paddingRight);
-			var article = node.closest('.c-rich-text').getBoundingClientRect();
+			var body = node.closest('.c-rich-text');
+			var article = body === parent ? box : body.getBoundingClientRect();
 			return { width: width, center: article.left + article.width / 2 - left };
 		}
 
-		/* Read the entire article before writing widths. Only nearby elements
-		   animate. Off-screen blocks still get the correct final dimensions. */
+		/* Read the entire article before writing widths. Very tall blocks
+		   ride the pane without allocating another full-height effect layer. */
 		function collectFits(animate) {
 			var boxes = new Map();
 			var tables = [];
@@ -2492,16 +2522,37 @@
 				items.push({
 					node: node, table: table, available: box.width, width: rect.width,
 					center: box.center, top: rect.top, bottom: rect.bottom,
-					near: !!animate && rect.bottom > 0 && rect.top < window.innerHeight
+					near: !!animate && rect.bottom > 0 && rect.top < window.innerHeight &&
+						rect.height <= window.innerHeight * 2
 				});
 			});
-			measureTables(tables);
 			measureCode(figures);
+			measureTables(tables);
 			return items;
 		}
 
-		/* Keep the same part of the row under the reading line. For a table
-		   already above it, the bottom edge accounts for all preceding reflows. */
+		/* Row height can change unevenly as individual cells wrap. Anchor a
+		   glyph on the reading line when possible, without changing selection. */
+		function cellAnchor(row, box, line) {
+			if (box.top > line || box.bottom < line) { return null; }
+			const x = (Math.max(0, box.left) + Math.min(window.innerWidth, box.right)) / 2;
+			const caret = document.caretPositionFromPoint?.(x, line);
+			const legacy = !caret && document.caretRangeFromPoint?.(x, line);
+			const node = caret?.offsetNode || legacy?.startContainer;
+			if (!node || node.nodeType !== 3 || !node.length || !row.contains(node)) {
+				return null;
+			}
+			const offset = Math.min(node.length - 1, caret?.offset ?? legacy.startOffset);
+			const glyph = document.createRange();
+			glyph.setStart(node, offset);
+			glyph.setEnd(node, offset + 1);
+			const rect = glyph.getBoundingClientRect();
+			if (!rect.height || line < rect.top - 6 || line > rect.bottom + 6) { return null; }
+			return { node: glyph, fraction: 0, y: rect.top };
+		}
+
+		/* Use the enclosing row for non-text content. Above the reading line,
+		   the last table's bottom accounts for all preceding reflows. */
 		function readingAnchor(items) {
 			var line = Math.min(96, window.innerHeight * .18);
 			var anchor = null;
@@ -2523,12 +2574,15 @@
 				}
 				var row = rows[low];
 				var box = row.getBoundingClientRect();
+				var glyph = cellAnchor(row, box, line);
+				if (glyph) { return glyph; }
 				var y = Math.max(line, box.top);
 				return { node: row, fraction: box.height ? (y - box.top) / box.height : 0, y: y };
 			}
 			return anchor;
 		}
 
+		var skipCode = CSS.supports('contain-intrinsic-size', 'auto 1px auto 1px');
 		function applyFits(items, bounds) {
 			var changed = [];
 			items.forEach(function (item) {
@@ -2536,17 +2590,26 @@
 				var size = intrinsic.get(node);
 				if (!size && (item.table || bounds)) { return; }
 				var available = item.available;
-				var spread = bounds && size.max > available + 0.5;
+				var spread = !!bounds && size.max > available + 0.5;
 				var width = spread ? Math.min(size.max, bounds.limit) : available;
+				if (item.table) { width = Math.min(size.max, width); }
+				var inset = spread ? item.center - width / 2 : (available - width) / 2;
+				/* Font, image and content invalidation also drop this layout. */
+				if (size && size.width === width && size.inset === inset &&
+					size.spread === spread && Math.abs(item.width - width) < .5) { return; }
+				if (size) {
+					size.width = width;
+					size.inset = inset;
+					size.spread = spread;
+				}
 				if (item.table) {
-					width = Math.min(size.max, width);
-					fitTable(node, size, width, !!spread);
+					fitTable(node, size, width, spread);
 				} else {
-					node.classList.toggle('code-spread', !!spread);
+					node.classList.toggle('code-spread', spread);
 					/* Only skip the token rows. The scroll container must retain
 					   its full range and the same height, even far off screen. */
-					if (size && size.code.childElementCount && !size.code.style.contentVisibility &&
-						CSS.supports('contain-intrinsic-size', 'auto 1px auto 1px')) {
+					if (skipCode && size && size.code.childElementCount &&
+						!size.code.style.contentVisibility) {
 						var box = size.box;
 						size.code.style.containIntrinsicSize =
 							'auto ' + box.width + 'px auto ' + box.height + 'px';
@@ -2554,7 +2617,6 @@
 					}
 				}
 				/* Commit final geometry once, including the cell wrapping rules. */
-				var inset = spread ? item.center - width / 2 : (available - width) / 2;
 				node.style.marginLeft = inset + 'px';
 				node.style.width = width + 'px';
 				if (item.near && Math.abs(width - item.width) > 0.5) {
@@ -2570,7 +2632,7 @@
 			if (!anchor) { return; }
 			var box = anchor.node.getBoundingClientRect();
 			var delta = box.top + box.height * anchor.fraction - anchor.y;
-			if (Math.abs(delta) > 0.5) {
+			if (Math.abs(delta) > .5 / (window.devicePixelRatio || 1)) {
 				window.scrollBy({ top: delta, behavior: 'instant' });
 			}
 		}
@@ -2735,11 +2797,18 @@
 
 		function fitContent(nextZen, animate) {
 			var toggle = typeof nextZen === 'boolean';
+			if (toggle && layoutFrame) {
+				cancelAnimationFrame(layoutFrame);
+				layoutFrame = 0;
+			}
 			var on = toggle ? nextZen : zenActive;
 			var bounds = on ? measureZenBounds() : null;
 			var title = toggle && window.tokiwaTitle && window.tokiwaTitle.capture(animate, bounds);
 			var items = collectFits(animate);
 			var anchor = toggle && (!title || title.top < 0) && readingAnchor(items);
+			if (title && !anchor && title.top < 0) {
+				anchor = { node: title.article, fraction: 0, y: title.top };
+			}
 			if (bounds) {
 				root.style.setProperty('--zen-shift', bounds.shift + 'px');
 				root.style.setProperty('--tbl-spread-max', bounds.limit + 'px');
@@ -2749,14 +2818,10 @@
 				stopSpread();
 				root.classList.toggle('zen-anim', !!animate);
 				setZen(on);
+				window.tokiwaNotes?.zen(on, animate);
 			}
 			var changed = applyFits(items, bounds);
-			if (title && !anchor && title.top < 0) {
-				var article = document.querySelector('[data-zen-title] + article');
-				var delta = article.getBoundingClientRect().top - title.top;
-				if (Math.abs(delta) > 0.5) { window.scrollBy({ top: delta, behavior: 'instant' }); }
-			}
-			if (toggle) { keepReadingPosition(anchor); }
+			keepReadingPosition(anchor);
 			if (title) { window.tokiwaTitle.play(title); }
 			if (animate) {
 				revealSpread(changed);
@@ -2901,6 +2966,13 @@
 		function handleNavigation(e, key, rawKey) {
 			if (objects && (key === 'enter' || key === 'l')) {
 				const item = objects.current();
+				if (item && key === 'enter' && !e.target.closest('a, button, summary')) {
+					if (!e.repeat && window.tokiwaImages?.open(item)) {
+						e.preventDefault();
+						stopInput();
+						return;
+					}
+				}
 				if (item && item.matches('details')) {
 					if (e.target.closest('a, button, summary') && key === 'enter') { return; }
 					e.preventDefault();
@@ -3002,6 +3074,7 @@
 		}
 
 		window.addEventListener('keydown', function (e) {
+			if (e.defaultPrevented || e.target.closest?.('dialog[open], .tk-find')) { return; }
 			var t = e.target;
 			var tag = t && t.tagName ? t.tagName.toLowerCase() : '';
 			if (tag === 'input' || tag === 'textarea' || tag === 'select' ||
@@ -3061,6 +3134,16 @@
 					return;
 				}
 				/* any other key after z just does its normal thing below */
+			}
+
+			if (window.tokiwaSearch?.handle(e)) {
+				stopInput();
+				e.preventDefault();
+				return;
+			}
+			if (!inNav() && window.tokiwaFind?.handle(e)) {
+				e.preventDefault();
+				return;
 			}
 
 			if (rawKey === 'o' && !e.repeat && !e.shiftKey && isReading() && !inNav()) {
@@ -3124,6 +3207,7 @@
 		}
 		window.addEventListener('blur', stopInput);
 		window.addEventListener('pagehide', stopInput);
+		window.tokiwaFind?.start(stopInput, node => objects?.sync(node));
 
 		/* A font load can change the active card just as a resize can. */
 		taxonomyCards.onLayout = function () {
@@ -3500,178 +3584,187 @@
 	   heading in view is highlighted; when the TOC overflows, the window
 	   scrolls to reveal that link (centered when it can). When the whole TOC
 	   already fits, there is NO window scrolling — just the highlight. */
-	function connectContents() {
-		if (!document.body.classList.contains('is-article')) { return; }
-		var desktop = window.matchMedia('(min-width: 768px)');
-		var tocWin = document.querySelector('.toc-content');
-		var tocBody = document.querySelector('[data-toc-body]');
-		var article = document.querySelector('article .c-rich-text');
-		var allLinks = [];
-		var links = [];
-		var activeLink = null;
-		var sectionStart = Infinity;
-		var sectionEnd = Infinity;
-		var needsFit = false;
-		var needsReveal = false;
-		var raf = 0;
-		var HEAD_OFFSET = 120; /* a heading becomes "current" once it crosses this line */
-		var ONE_LINE = 26;     /* one TOC entry ≈ 1.6 × 16px — below this the TOC auto-hides */
+	function fitToc(tocWin, body) {
+		const inner = tocWin.closest('header > div');
+		const aside = document.querySelector('[data-home-aside]');
+		if (!inner || !aside) { return; }
+		const header = inner.parentElement;
+		const root = getComputedStyle(document.documentElement);
+		const asideGap = parseFloat(root.getPropertyValue('--aside-gap')) || 34;
+		const gap = parseFloat(root.getPropertyValue('--header-gap')) || 8;
+		const railLimit = parseFloat(getComputedStyle(header).maxHeight) || Infinity;
+		const bottom = window.innerHeight - asideGap - aside.offsetHeight - gap;
+		const available = Math.min(railLimit, bottom - header.getBoundingClientRect().top);
+		/* Subtract the entire moving body. Its flow-root includes the animated
+		   margins, leaving the title, tags and Back link at their actual sizes. */
+		const fixed = inner.getBoundingClientRect().height - body.getBoundingClientRect().height;
+		const dividers = 2 * 5 + 3 * gap;
+		const room = Math.floor(available - fixed - dividers - 1);
+		const hide = room < 26;
+		const height = Math.min(Math.max(0, room), tocWin.scrollHeight || Infinity);
+		body.classList.toggle('toc-autohide', hide);
+		tocWin.style.setProperty('--toc-max-height', height + 'px');
+		if (hide) { clock.stopScroll(tocWin); }
+	}
 
-		/* cap the TOC so the ← Back link's bottom stays at least --header-gap
-		   above the aside's top (the header is pinned via sticky on the <header>,
-		   so the aside is the only thing to avoid). The "← Back" link and its
-		   line sit BELOW the TOC window; `after` reserves that strip first. */
-		function fitToc() {
-			if (!desktop.matches) { return; }
-			var headerInner = tocWin.closest('header > div');
-			var aside = document.querySelector('[data-home-aside]');
-			if (!headerInner || !aside) { return; }
-			var root = getComputedStyle(document.documentElement);
-			var asideGap = parseFloat(root.getPropertyValue('--aside-gap')) || 34;
-			var headerGap = parseFloat(root.getPropertyValue('--header-gap')) || 8;
-			var asideH = aside.offsetHeight;
-			var asideTop = window.innerHeight - asideGap - asideH;
-			/* the divider lines sweep on open, so their LIVE size is
-			   mid-transition. Measure their SETTLED geometry instead — the top
-			   line's top is fixed, so the content top is that + the line's
-			   settled total; the trailing strip below is adjusted by the bottom
-			   line's remaining growth. This keeps the cap correct whether fitToc
-			   runs mid-sweep or after it. */
-			var topLine = tocWin.parentNode.querySelector('.toc-line-top');
-			var bottomLine = tocWin.parentNode.querySelector('.toc-line-bottom');
-			var topSettled = 5 + headerGap + headerGap; /* height + both margins */
-			var bottomSettled = 5 + headerGap;          /* height + top margin */
-			var tocTop = topLine
-				? topLine.getBoundingClientRect().top + topSettled
-				: tocWin.getBoundingClientRect().top;
-			/* trailing header space below the TOC window (the bottom line + the
-			   ← Back link); the bottom line's sweep would under-count it, so add
-			   back the remaining growth */
-			var after = headerInner.getBoundingClientRect().bottom -
-				tocWin.getBoundingClientRect().bottom;
-			if (bottomLine) {
-				var bcs = getComputedStyle(bottomLine);
-				var bottomCurrent = (parseFloat(bcs.height) || 0) +
-					(parseFloat(bcs.marginTop) || 0) + (parseFloat(bcs.marginBottom) || 0);
-				after += (bottomSettled - bottomCurrent);
+	function connectTocToggle(body, tocWin, refit) {
+		const button = document.querySelector('[data-toc-toggle]');
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+		const key = 'tokiwa.tocOpen';
+		let spin;
+
+		function apply(open) {
+			body.classList.toggle('toc-open', open);
+			body.inert = !open;
+			if (button) { button.setAttribute('aria-expanded', String(open)); }
+		}
+
+		function toggle() {
+			const open = !body.classList.contains('toc-open');
+			clock.stopScroll(tocWin);
+			if (!open && body.contains(document.activeElement)) {
+				button?.focus({ preventScroll: true });
 			}
-			if (after < 0) { after = 0; }
-			/* the rendered header can come out 1px taller than max-height
-			   (subpixel line-heights), so take 1px off the cap */
-			var maxH = (asideTop - tocTop - after - headerGap) - 1;
-			if (maxH < ONE_LINE) {
-				/* the viewport is too short to show even one TOC entry: auto-hide
-				   it. This is a transient visual state only — the global open/
-				   close choice (and its persisted value) is left untouched.
-				   Very long headings can still scroll inside the rail. */
-				autoHideToc(true);
+			apply(open);
+			try { sessionStorage.setItem(key, open ? '1' : '0'); } catch (err) {}
+			/* Keep the current height on reversal. The previous cap is valid
+			   until a resize, font change or explicit layout notification. */
+			if (open) { refit(); }
+			if (!button?.animate || reduced.matches) { return; }
+			if (spin?.playState === 'running') {
+				spin.reverse();
 				return;
 			}
-			autoHideToc(false);
-			tocWin.style.maxHeight = maxH + 'px';
+			spin = clock.animate(button,
+				[{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }],
+				{ duration: 220, easing: 'ease-out' }
+			);
 		}
 
-		/* transient auto-hide for very short viewports — does NOT touch the
-		   toc-open class or the persisted state, so the ☘ / za choice survives */
-		function autoHideToc(hide) {
-			if (!tocBody) { return; }
-			tocBody.classList.toggle('toc-autohide', hide);
-		}
+		let open = true;
+		try { open = sessionStorage.getItem(key) !== '0'; } catch (err) {}
+		apply(open);
+		document.documentElement.classList.remove('toc-init-collapsed');
+		button?.addEventListener('click', toggle);
+		window.tokiwaToggleToc = toggle;
+	}
 
-		function collect() {
-			var nav = tocWin.querySelector('nav#TableOfContents');
-			if (!nav) { return; }
-			nav.querySelectorAll('a[href^="#"]').forEach(function (a) {
-				var raw = a.getAttribute('href').slice(1);
-				var id;
-				try { id = decodeURIComponent(raw); } catch (err) { id = raw; }
-				var h = document.getElementById(id);
-				if (h) { allLinks.push({ a: a, h: h }); }
-			});
-			selectHeadings();
-		}
-
-		/* Closed disclosures have no heading boxes. Exclude them from the
-		   ordered search until the next toggle, keeping the links intact. */
-		function selectHeadings() {
-			links = allLinks.filter(function (link) {
-				return !link.h.closest('details:not([open])');
-			});
-		}
-
-		/* Search only on a boundary crossing or a reflow. The two last
-		   bounds of the search are the current section in document space.
-		   The first link also covers the introduction, including gg. */
-		function currentLink() {
-			var y = window.scrollY;
-			var low = 1;
-			var high = links.length;
-			sectionStart = -Infinity;
-			sectionEnd = Infinity;
-			while (low < high) {
-				var mid = Math.floor((low + high) / 2);
-				var top = links[mid].h.getBoundingClientRect().top;
-				if (top <= HEAD_OFFSET) {
-					sectionStart = top + y;
-					low = mid + 1;
-				} else {
-					sectionEnd = top + y;
-					high = mid;
-				}
+	/* Disclosure height changes can produce a ResizeObserver entry on every
+	   frame. A reversed transition cancels its predecessor before starting the
+	   next one. Refresh the heading search when the last disclosure settles. */
+	function watchDisclosures(article, invalidate) {
+		const active = new Set();
+		function transition(event) {
+			if (event.target.tagName !== 'DETAILS') { return; }
+			if (event.propertyName !== 'height' && event.propertyName !== 'block-size') { return; }
+			if (event.type === 'transitionrun') {
+				active.add(event.target);
+			} else if (active.delete(event.target) && !active.size) {
+				invalidate();
 			}
-			return links[low - 1] || null;
+		}
+		for (const type of ['transitionrun', 'transitionend', 'transitioncancel']) {
+			article.addEventListener(type, transition, true);
+		}
+		return active;
+	}
+
+	/* The first link includes the introduction. Reuse both document-space
+	   boundaries until a section crossing or a layout change. */
+	function locateHeading(links, offset) {
+		let low = 1, high = links.length;
+		let start = -Infinity, end = Infinity;
+		const y = window.scrollY;
+		while (low < high) {
+			const mid = (low + high) >>> 1;
+			const top = links[mid].h.getBoundingClientRect().top;
+			if (top <= offset) {
+				start = top + y;
+				low = mid + 1;
+			} else {
+				end = top + y;
+				high = mid;
+			}
+		}
+		return { link: links[low - 1] || null, start, end };
+	}
+
+	/* Centre the current link inside the TOC, leaving the article in place. */
+	function revealHeading(tocWin, link) {
+		const height = tocWin.clientHeight;
+		const limit = tocWin.scrollHeight - height;
+		if (!height || limit <= 1) { return; }
+		const box = link.a.getBoundingClientRect();
+		const top = box.top - tocWin.getBoundingClientRect().top + tocWin.scrollTop;
+		const target = top - (height - box.height) / 2;
+		clock.scroll(tocWin, Math.max(0, Math.min(target, limit)));
+	}
+
+	function connectContents() {
+		if (!document.body.classList.contains('is-article')) { return; }
+		const desktop = window.matchMedia('(min-width: 768px)');
+		const tocWin = document.querySelector('.toc-content');
+		const tocBody = document.querySelector('[data-toc-body]');
+		const article = document.querySelector('article .c-rich-text');
+		if (!tocWin || !tocBody || !article) { return; }
+
+		const headings = [];
+		for (const a of tocWin.querySelectorAll('nav#TableOfContents a[href^="#"]')) {
+			let id = a.getAttribute('href').slice(1);
+			try { id = decodeURIComponent(id); } catch (err) {}
+			const h = document.getElementById(id);
+			if (h) { headings.push({ a, h, nested: !!h.closest('details') }); }
 		}
 
-		/* scroll the TOC window so the ACTIVE link stays as close to the MIDDLE
-		   of the window as possible — it chases the heading you're reading.
-		   Only the window scrolls, never the page (manual scrollTop). When the
-		   whole TOC fits there's nothing to scroll; the clamp pins the active
-		   link to the nearest edge at the ends (as close to centre as it gets).
-		   The chase uses the same frame clock as the keyboard cursor. */
-		function reveal(link) {
-			/* the whole TOC fits: every link is visible, no window scrolling */
-			var height = tocWin.clientHeight;
-			var limit = tocWin.scrollHeight - height;
-			if (!height || limit <= 1) { return; }
-			var wRect = tocWin.getBoundingClientRect();
-			var wTop = tocWin.scrollTop;
-			var lTop = link.a.getBoundingClientRect().top - wRect.top + wTop;
-			var target = lTop - (height - link.a.offsetHeight) / 2;
-			target = Math.max(0, Math.min(target, limit));
-			clock.scroll(tocWin, target);
+		const HEAD_OFFSET = 120;
+		const nested = headings.some(link => link.nested);
+		const activeFolds = watchDisclosures(article, invalidate);
+		let links = headings;
+		let activeLink = null;
+		let sectionStart = Infinity, sectionEnd = Infinity;
+		let needsFit = true, needsReveal = true, needsHeadings = nested;
+		let raf = 0;
+
+		function updatingLayout() {
+			return activeFolds.size || document.documentElement.classList.contains('zen-anim');
 		}
 
 		function update() {
 			raf = 0;
-			if (!desktop.matches) { return; }
+			if (!desktop.matches || updatingLayout()) { return; }
+			if (needsHeadings) {
+				links = headings.filter(link => !link.nested ||
+					!link.h.closest('details:not([open])'));
+				needsHeadings = false;
+			}
+			const { link, start, end } = locateHeading(links, HEAD_OFFSET);
+			sectionStart = start;
+			sectionEnd = end;
 			if (needsFit) {
-				fitToc();
+				fitToc(tocWin, tocBody);
 				needsFit = false;
 				needsReveal = true;
 			}
-			var link = currentLink();
-			/* Read link geometry before changing the highlight. Leave a smooth
-			   TOC scroll alone while the article remains in the same section. */
-			if (link && (link !== activeLink || needsReveal)) { reveal(link); }
+			if (link && (link !== activeLink || needsReveal) && !tocBody.inert) {
+				revealHeading(tocWin, link);
+			}
 			needsReveal = false;
 			if (link !== activeLink) {
-				if (activeLink) { activeLink.a.classList.remove('toc-active'); }
+				activeLink?.a.classList.remove('toc-active');
 				activeLink = link;
-				if (activeLink) { activeLink.a.classList.add('toc-active'); }
+				activeLink?.a.classList.add('toc-active');
 			}
 		}
 
 		function onScroll() {
 			if (raf || !desktop.matches) { return; }
-			var line = window.scrollY + HEAD_OFFSET;
+			const line = window.scrollY + HEAD_OFFSET;
 			if (!needsReveal && line >= sectionStart && line < sectionEnd) { return; }
-			raf = requestAnimationFrame(update);
+			if (!updatingLayout()) { raf = requestAnimationFrame(update); }
 		}
 
 		function invalidate() {
 			sectionStart = Infinity;
-			/* finishZen dispatches tokiwa:layout after the final table reflow. */
-			if (document.documentElement.classList.contains('zen-anim')) { return; }
 			onScroll();
 		}
 
@@ -3680,101 +3773,30 @@
 			invalidate();
 		}
 
-		if (tocWin && article) {
-			collect();
-			fitToc();
-			update();
-			window.addEventListener('scroll', onScroll, { passive: true });
-			window.addEventListener('resize', refit);
-			document.addEventListener('tokiwa:layout', refit);
-			/* Article reflows move the reading boundaries, not the sticky rail.
-			   Coalesce async rendering, image loads and disclosure transitions. */
-			if (window.ResizeObserver) {
-				new ResizeObserver(invalidate).observe(article);
-			}
-			article.addEventListener('load', invalidate, true);
-			article.addEventListener('toggle', function () {
-				selectHeadings();
-				invalidate();
-			}, true);
-			if (document.fonts) {
-				document.fonts.ready.then(refit);
-				document.fonts.addEventListener('loadingdone', refit);
-				document.fonts.addEventListener('loadingerror', refit);
-			}
-			/* Restore centering after the user browses the TOC or its opening
-			   transition settles, even when the current heading did not change. */
-			tocWin.addEventListener('wheel', function () {
-				needsReveal = true;
-			}, { passive: true });
-			tocWin.addEventListener('transitionend', function (event) {
-				if (event.target !== tocWin || event.propertyName !== 'max-height') { return; }
-				if (activeLink && desktop.matches) { reveal(activeLink); }
-			});
-
-			/* Toggling the TOC changes the header's height. The stored
-			   max-height (capped at load to fit the aside AND the sticky
-			   containing block at max scroll) stays correct only while the
-			   TOC stays open; opening it at the bottom would grow the header
-			   to that stale value, and if it exceeds the room the containing
-			   block leaves at max scroll the browser pushes the header up
-			   (it "jumps"). So on OPEN we first hold the window at 0 — the
-			   header can't grow past anything — then re-fit on the next
-			   frame, which caps the height to exactly what fits. The header
-			   therefore never moves, wherever the page is. */
-			var tocToggle = document.querySelector('[data-toc-toggle]');
-			var TOC_STATE_KEY = 'tokiwa.tocOpen';
-
-			/* shared open/close used by the ☘ click AND the za key. za is global:
-			   the state is persisted (sessionStorage) so it carries to the next
-			   article in this tab. */
-			function setToc(open) {
-				if (!tocBody) { return; }
-				var nowOpen = tocBody.classList.toggle('toc-open', open);
-				if (tocToggle) { tocToggle.setAttribute('aria-expanded', nowOpen ? 'true' : 'false'); }
-				try { sessionStorage.setItem(TOC_STATE_KEY, nowOpen ? '1' : '0'); } catch (err) {}
-				if (!nowOpen || !desktop.matches) { return; }
-				tocWin.style.maxHeight = '0px';
-				/* hold the window at 0, then fit it to the FINAL (settled)
-				   geometry — fitToc already accounts for the divider lines' sweep —
-				   so the max-height transition grows it in sync with the lines. */
-				refit();
-			}
-			function toggleToc() {
-				setToc(!(tocBody && tocBody.classList.contains('toc-open')));
-				spinClover();
-			}
-			window.tokiwaToggleToc = toggleToc;
-
-			/* Reverse in place on a second toggle without forcing a layout read. */
-			var cloverMotion;
-			function spinClover() {
-				if (!tocToggle || !tocToggle.animate) { return; }
-				if (matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
-				if (cloverMotion && cloverMotion.playState === 'running') {
-					cloverMotion.reverse();
-					return;
-				}
-				cloverMotion = clock.animate(tocToggle,
-					[{ transform: 'rotate(0)' }, { transform: 'rotate(1turn)' }],
-					{ duration: 220, easing: 'ease-out' }
-				);
-			}
-
-			if (tocToggle) {
-				tocToggle.addEventListener('click', toggleToc);
-			}
-			if (tocBody) {
-				/* the TOC defaults to open (HTML has toc-open); restore a
-				   za-persisted state if the user last closed it */
-				var saved = null;
-				try { saved = sessionStorage.getItem(TOC_STATE_KEY); } catch (err) {}
-				if (saved === '0') { setToc(false); }
-				/* the initial state is now applied — drop the no-flash marker so
-				   user toggles (☘ / za) animate normally from here on */
-				document.documentElement.classList.remove('toc-init-collapsed');
-			}
+		connectTocToggle(tocBody, tocWin, refit);
+		update();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('resize', refit);
+		document.addEventListener('tokiwa:layout', refit);
+		if (window.ResizeObserver) { new ResizeObserver(invalidate).observe(article); }
+		article.addEventListener('load', invalidate, true);
+		article.addEventListener('toggle', event => {
+			if (event.target.tagName !== 'DETAILS') { return; }
+			needsHeadings = nested;
+			invalidate();
+		}, true);
+		if (document.fonts) {
+			document.fonts.ready.then(refit);
+			document.fonts.addEventListener('loadingdone', refit);
+			document.fonts.addEventListener('loadingerror', refit);
 		}
+		tocWin.addEventListener('wheel', () => { needsReveal = true; }, { passive: true });
+		tocWin.addEventListener('transitionend', event => {
+			if (event.target !== tocWin || event.propertyName !== 'max-height') { return; }
+			if (activeLink && desktop.matches && !tocBody.inert) {
+				revealHeading(tocWin, activeLink);
+			}
+		});
 	}
 
 	/* Retain native summary activation, disclosure state and find-in-page.
@@ -3829,6 +3851,7 @@
 		captionImages();
 		linkExternalUrls();
 		connectContents();
+		window.tokiwaPosition?.start();
 	}
 
 	main();

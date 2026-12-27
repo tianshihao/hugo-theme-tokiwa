@@ -14,6 +14,8 @@
 		recovery: 3,
 		tolerance: 1.04,
 		gap: 150,
+		slowFrame: 50,
+		slowFrames: 3,
 		scroll: 180
 	};
 	const curves = {
@@ -65,7 +67,7 @@
 		let last = null, tick = 0, until = 0, due = 0;
 		let pending = new Set(), running = new Set();
 		let count = 0, total = 0, worst = 0, good = 0, interval = period;
-		let candidate = hz;
+		let candidate = hz, slow = 0;
 
 		function timing(duration, easing) {
 			if (!limited || !easing) { return easing; }
@@ -98,9 +100,18 @@
 		/* Discard one isolated stall per window. Sustained misses lower the
 		   target promptly. Require multiple clean windows before raising it. */
 		function observe(now) {
-			const dt = last === null ? 0 : now - last;
+			/* A train of delayed frames must not disappear from the sample.
+			   Visibility changes reset last, so a suspended tab starts clean. */
+			const dt = last === null ? 0 : Math.min(config.gap, now - last);
 			last = now;
-			if (dt <= 0 || dt > config.gap) { return; }
+			slow = dt > config.slowFrame ? slow + 1 : 0;
+			if (dt <= 0) { return; }
+			if (slow >= config.slowFrames) {
+				count = total = worst = good = 0;
+				interval = dt;
+				select(config.rates[config.rates.length - 1]);
+				return;
+			}
 			total += dt;
 			worst = Math.max(worst, dt);
 			if (++count < config.samples) { return; }
@@ -223,7 +234,7 @@
 		}
 
 		window.tokiwaFrames = {
-			request, cancel, step, animate, nearest, scroll, get hz() { return hz; }
+			request, cancel, step, animate, nearest, scroll, stopScroll, get hz() { return hz; }
 		};
 		document.addEventListener('transitionrun', () => track(300), true);
 		window.addEventListener('wheel', interrupt, { passive: true });

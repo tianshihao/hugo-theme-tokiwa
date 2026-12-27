@@ -244,6 +244,14 @@ function checkJitter(create, config) {
     assert.equal(sim.ticks.length, prior + 1, 'A long gap must not trigger catch-up bursts');
     sim.feed(60, config.samples * config.recovery);
     assert.equal(sim.clock.hz, 60);
+
+    sim.step(220);
+    assert.equal(sim.clock.hz, 60, 'Do not downshift on a single long gap');
+    sim.step(184);
+    sim.step(191);
+    assert.equal(sim.clock.hz, 30, 'Sustained long gaps must count');
+    sim.feed(120, config.samples * config.recovery);
+    assert.equal(sim.clock.hz, 120, 'Return to the supported rate after clean windows');
 }
 
 function checkChangingRates(create, config) {

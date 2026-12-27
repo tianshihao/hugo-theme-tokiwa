@@ -1,0 +1,106 @@
+.c-rich-text figure.c-figure > figcaption {
+	max-inline-size: 48em;
+	margin-inline: auto;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}
+
+@media screen {
+	/* Let the browser preserve the aspect ratio of unsized, e.g. remote, images. */
+	.c-rich-text img:not([width], [height], [style]) { max-height: 75vh; }
+	.c-rich-text img[data-image-focus] { cursor: zoom-in; }
+	.c-rich-text img[data-image-focus]:focus-visible {
+		outline: 2px solid var(--teal-dark);
+		outline-offset: 4px;
+	}
+	html:has(dialog.image-focus[open]) {
+		overflow: hidden;
+		scrollbar-gutter: stable;
+	}
+}
+
+/* The full viewport belongs to the dialog. Leave the image unobscured
+   between the controls and its caption, including while it is panned. */
+dialog.image-focus {
+	position: fixed;
+	inset: 0;
+	box-sizing: border-box;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	border: 0;
+	padding: .75rem 1.5rem;
+	margin: 0;
+	overflow: hidden;
+	overscroll-behavior: contain;
+	background: rgb(8 19 24 / 96%);
+	color: var(--color-surface);
+	font: inherit;
+}
+dialog.image-focus[open] {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	gap: .75rem;
+}
+dialog.image-focus::backdrop { background: transparent; }
+.image-focus > div:first-child {
+	display: flex;
+	justify-content: flex-end;
+	gap: .5rem;
+}
+.image-focus button {
+	display: grid;
+	place-content: center;
+	min-width: 2.5rem;
+	min-height: 2.5rem;
+	padding: 0 .625rem;
+	border-radius: .4rem;
+	background: rgb(255 255 255 / 10%);
+	color: inherit;
+	font: inherit;
+	line-height: 1;
+}
+.image-focus button:last-child { font-size: 1.5rem; }
+.image-focus button:disabled { opacity: .55; cursor: default; }
+.image-focus button:enabled:hover { background: rgb(255 255 255 / 20%); }
+.image-focus button:focus-visible {
+	outline: 2px solid var(--teal-hover);
+	outline-offset: 2px;
+}
+.image-focus > p {
+	margin: 0 auto;
+	max-width: 48em;
+	max-height: 18vh;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+	text-align: center;
+	font-family: "Source Han Serif SC", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+	font-size: .875rem;
+	line-height: 1.6;
+}
+.image-stage {
+	position: relative;
+	overflow: hidden;
+	cursor: zoom-out;
+}
+.image-stage > img {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: auto;
+	height: auto;
+	max-width: none;
+	max-height: none;
+	user-select: none;
+	touch-action: none;
+	cursor: default;
+	dynamic-range-limit: no-limit;
+}
+.image-stage > img[hidden] { display: none; }
+.image-stage > img.can-pan { cursor: grab; }
+.image-stage > img.dragging { cursor: grabbing; }
+@media print {
+	dialog.image-focus[open] { display: none; }
+}

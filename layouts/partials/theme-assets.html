@@ -1,4 +1,4 @@
-{{- /* Build once per language. Keep the cascade on both sides of custom CSS. */ -}}
+{{- /* Keep article tools off list pages. Cache by language and page kind. */ -}}
 {{- $tokens := resources.FromString "tokiwa/tokens.css" (os.ReadFile "static/css/tokens.css") -}}
 {{- $base := slice $tokens -}}
 {{- with hugo.Data.webpack_assets.app.css -}}
@@ -8,13 +8,26 @@
 {{- $base = $base | append (resources.Get "layout.css") -}}
 {{- $layout := $base | resources.Concat "tokiwa/layout.css" | minify | fingerprint -}}
 {{- $parts := slice (resources.Get "reading.css") (resources.Get "details.css") -}}
-{{- $reading := $parts | resources.Concat "tokiwa/reading.css" | minify | fingerprint -}}
+{{- $parts = $parts | append (resources.Get "reading-find.css") -}}
 {{- $js := slice (resources.Get "frame-clock.js") (resources.Get "navigation-motion.js") -}}
-{{- $js = $js | append (resources.Get "article-title.js") -}}
+{{- $name := "site" -}}
+{{- if .IsPage -}}
+  {{- $name = "article" -}}
+  {{- range slice "images" "annotations" -}}
+    {{- $parts = $parts | append (resources.Get (printf "%s.css" .)) -}}
+  {{- end -}}
+  {{- range slice "article-title" "image-focus" "reading-find" "reading-position" "annotations" -}}
+    {{- $js = $js | append (resources.Get (printf "%s.js" .)) -}}
+  {{- end -}}
+{{- else if .Site.Params.fuse -}}
+  {{- $parts = $parts | append (resources.Get "site-search.css") -}}
+{{- end -}}
+{{- $cssPath := printf "tokiwa/%s-reading.css" $name -}}
+{{- $reading := $parts | resources.Concat $cssPath | minify | fingerprint -}}
 {{- if ne .Site.Language.Locale "en" -}}
   {{- $pangu := resources.FromString "tokiwa/pangu.js" (os.ReadFile "static/lib/pangu.min.js") -}}
   {{- $js = $js | append $pangu -}}
 {{- end -}}
 {{- $js = $js | append (resources.Get "site-scripts.js") -}}
-{{- $script := $js | resources.Concat "tokiwa/site.js" | minify | fingerprint -}}
+{{- $script := $js | resources.Concat (printf "tokiwa/%s.js" $name) | minify | fingerprint -}}
 {{- return (dict "layout" $layout "reading" $reading "script" $script) -}}

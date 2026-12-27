@@ -6,14 +6,15 @@
 
 ## 1. 资源加载
 
-- `theme-assets.html` 按语言缓存构建结果，返回布局样式、阅读样式和公共脚本。
+- `theme-assets.html` 按语言和 `.IsPage` 缓存构建结果，返回布局样式、阅读样式和公共脚本。
   `site-scripts.html` 引用公共脚本。`assets/frame-clock.js` 先于动画和交互模块加载，
   为普通阅读、对象导航及原生过渡提供统一的目标节奏。页面交互在
   `assets/site-scripts.js` 中维护。
 - `resource-content.html` 只检查模板实际使用的正文。检测到 `code` 元素时，
   `code-theme.html` 才引入 TextMate。启用 `math` 后，`math.html` 先排除代码等
   自动渲染会跳过的内容，检测到公式起始符再请求 KaTeX。
-- 启用 `params.fuse` 时，仅非单篇页面加载搜索脚本。首次聚焦搜索框时才请求索引。
+- 启用 `params.fuse` 时，仅非单篇页面加载搜索脚本。首次使用侧栏或顶部搜索才请求索引。
+  正文脚本单独打包。两处 `partialCached` 的缓存键要一致，保证预加载的资源和实际执行的相同。
 
 ## 2. 导航与分页
 

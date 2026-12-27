@@ -136,13 +136,18 @@
 	}
 
 	/* Clip only the vertical reveal. Tables and code can still spread horizontally. */
-	@supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+	@supports (interpolate-size: allow-keywords) and (transition-behavior: allow-discrete)
+		and selector(details::details-content) {
 		.c-rich-text details::details-content {
+			/* Isolate layout without paint containment, which would clip
+			   wide blocks. Keep native visibility on the same reversal curve. */
+			contain: layout;
 			interpolate-size: allow-keywords;
 			overflow: visible clip;
 			block-size: 0;
-			transition: block-size .23s var(--motion-fold, cubic-bezier(.2, .75, .25, 1)),
-				content-visibility .23s allow-discrete;
+			--fold-ease: var(--motion-fold, cubic-bezier(.2, .75, .25, 1));
+			transition: block-size .23s var(--fold-ease),
+				content-visibility .23s var(--fold-ease) allow-discrete;
 		}
 
 		.c-rich-text details[open]::details-content {
